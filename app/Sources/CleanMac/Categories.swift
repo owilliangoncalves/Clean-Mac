@@ -11,6 +11,9 @@ enum Category: String, CaseIterable, Identifiable {
     static let review: [Category] = [.large, .backups, .languages, .binaries]
     static let apps: [Category] = [.leftovers]
 
+    /// Nome do ícone em gravura (app/icon/glyphs); coincide com o identificador da categoria.
+    var glyph: String { rawValue }
+
     var title: String {
         switch self {
         case .cache: return "Caches de apps"

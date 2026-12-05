@@ -48,9 +48,7 @@ struct TaskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
-                Image(systemName: info.symbol).font(.title3).foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 9))
+                GlyphTile(name: task.id, size: 38, fallbackSymbol: info.symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(info.title).font(.headline)

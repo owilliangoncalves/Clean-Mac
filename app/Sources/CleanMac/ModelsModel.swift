@@ -9,6 +9,14 @@ enum ModelOrigin: String, CaseIterable, Identifiable {
         self = match
     }
 
+    var glyph: String {
+        switch self {
+        case .ollama: return "ollama"
+        case .lmStudio: return "lmstudio"
+        case .huggingFace: return "huggingface"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .ollama: return "shippingbox"

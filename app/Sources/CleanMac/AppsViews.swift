@@ -25,7 +25,7 @@ struct AppsSectionView: View {
             case .leftovers:
                 CleanupFlowView(model: leftovers, title: "Sobras de apps removidos",
                                 subtitle: "Dados que ficaram para trás depois que um app foi apagado. A detecção é uma estimativa: confira a lista antes de limpar.",
-                                symbol: Category.leftovers.symbol) { EmptyView() }
+                                symbol: Category.leftovers.symbol, glyph: "leftovers") { EmptyView() }
             }
         }
         .overlay {

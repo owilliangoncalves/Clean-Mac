@@ -22,7 +22,7 @@ struct ProtectionView: View {
 
     private var intro: some View {
         VStack(spacing: 18) {
-            Image(systemName: "checkmark.shield").font(.system(size: 54, weight: .light)).foregroundStyle(.secondary)
+            GlyphTile(name: "quarantine", size: 104, fallbackSymbol: "checkmark.shield")
             Text("Procure itens suspeitos").font(.title2.weight(.semibold))
             Text("Procura apps de adware conhecidos, itens de login suspeitos e extensões de navegador quebradas.\nIsto não é um antivírus: um relatório limpo não prova que o Mac está livre de malware.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
