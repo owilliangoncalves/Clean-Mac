@@ -1,0 +1,51 @@
+name: CI
+
+# Checks every pull request and every push to main: formatting, lints and the tests of the engine (Rust)
+# and of the app (Swift). The DMG itself is built by dmg.yml, which only runs when the build changes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (format, lint, tests)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint with clippy
+        run: cargo clippy --release --all-targets -- -D warnings
+
+      - name: Run the engine tests
+        run: cargo test --release
+
+  swift:
+    name: App (Swift tests)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The app tests call target/release/cmm and look for the generated icons.
+      - name: Build the engine
+        run: cargo build --release
+
+      - name: Generate the in-app icons
+        run: ./app/icon/make-glyphs.sh
+
+      - name: Run the app tests
+        working-directory: app
+        run: swift test
