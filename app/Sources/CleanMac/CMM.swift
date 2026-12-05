@@ -57,6 +57,19 @@ struct AppInfo: Decodable, Identifiable {
     }
 }
 
+struct ProtectFinding: Decodable, Identifiable {
+    let path: String
+    let kind: String
+    let severity: String
+    let note: String
+    var id: String { kind + path }
+}
+
+struct ProtectOutput: Decodable {
+    let findings: [ProtectFinding]
+    let warnings: [String]
+}
+
 struct UninstallOutput: Decodable {
     let scan: ScanOutput
     let clean: CleanOutput
@@ -194,5 +207,30 @@ enum CMM {
 
     static func removeModel(_ path: String, permanent: Bool) async throws -> [CleanOutput.Entry] {
         try await run(removeModelArgs(path, permanent: permanent), as: [CleanOutput.Entry].self)
+    }
+
+    static func protect(deep: Bool) async throws -> ProtectOutput {
+        try await run(["protect"] + (deep ? ["--deep"] : []), as: ProtectOutput.self)
+    }
+
+    static func maintenanceElevatedArgs(_ task: String, purgeSize: String) throws -> [String] {
+        // Lista fechada de caracteres: estes valores vão para um comando de administrador.
+        guard task.range(of: "^[a-z]+$", options: .regularExpression) != nil,
+              purgeSize.range(of: "^[0-9]+(KB|MB|GB)$", options: .regularExpression) != nil
+        else { throw CMMError.failed("Tarefa de manutenção inválida.") }
+        return ["--json", "--no-color", "maintenance", task, "--yes", "--size", purgeSize]
+    }
+
+    /// Roda a tarefa como administrador (pede a senha ao usuário).
+    static func maintenanceElevated(_ task: String, purgeSize: String = "5GB") async throws -> MaintenanceOutcome {
+        let args = try maintenanceElevatedArgs(task, purgeSize: purgeSize)
+        guard let bin = binaryURL else { throw CMMError.missingBinary }
+        let data = try await Privileged.run(binary: bin.path, args: args)
+        do {
+            return try decode(MaintenanceOutcome.self, from: data)
+        } catch {
+            let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw CMMError.failed(text.isEmpty ? error.localizedDescription : text)
+        }
     }
 }

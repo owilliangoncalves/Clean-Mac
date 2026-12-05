@@ -45,6 +45,8 @@ struct ContentView: View {
     @StateObject private var leftovers: CleanupModel
     @StateObject private var apps = AppsModel()
     @StateObject private var models = ModelsModel()
+    @StateObject private var maintenance = MaintenanceModel()
+    @StateObject private var protection = ProtectionModel()
     @State private var section: AppSection? = .cleanup
 
     init() {
@@ -76,6 +78,8 @@ struct ContentView: View {
                 }
             case .apps: AppsSectionView(apps: apps, leftovers: leftovers)
             case .models: ModelsView(model: models)
+            case .maintenance: MaintenanceView(model: maintenance)
+            case .protection: ProtectionView(model: protection) { Task { await apps.load() } }
             case let s: ComingSoonView(section: s)
             }
         }

@@ -107,7 +107,8 @@ fn steps(task: Task, purge_size: u64) -> Vec<Step> {
         Task::Spotlight => vec![step("mdutil", &["-E", "/"], true)],
         Task::Periodic => vec![periodic()],
         Task::Permissions => {
-            let uid = unsafe { libc::getuid() }.to_string();
+            // Under sudo the real uid is 0; resetting root's permissions is not what was asked.
+            let uid = fsx::real_uid().to_string();
             vec![step("diskutil", &["resetUserPermissions", "/", &uid], true)]
         }
         Task::Purgeable => {
@@ -260,4 +261,21 @@ pub fn disk_free() -> Option<(u64, u64)> {
     }
     let block = stat.f_bsize as u64;
     Some((stat.f_blocks as u64 * block, stat.f_bavail as u64 * block))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permissions_targets_the_invoking_user() {
+        let step = &steps(Task::Permissions, 0)[0];
+        assert_eq!(step.args.last().unwrap(), &fsx::real_uid().to_string());
+    }
+
+    #[test]
+    fn every_task_is_listed_with_a_unique_id() {
+        let ids: std::collections::HashSet<String> = task_infos().into_iter().map(|t| t.id).collect();
+        assert_eq!(ids.len(), Task::ALL.len());
+    }
 }
