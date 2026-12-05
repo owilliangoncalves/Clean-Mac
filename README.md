@@ -2,7 +2,7 @@
 
 A native, from-scratch Rust cleaner for macOS.
 
-- **CLI only** — scriptable, no GUI or menu-bar agent.
+- **CLI first** — `cmm` is scriptable (`--json` everywhere); the optional SwiftUI app, `CleanMac.app`, is a front end that embeds it.
 - **Trash by default** — files are moved to the appropriate Trash; `--permanent` deletes.
 - **No network access** — nothing is uploaded, downloaded, or phoned home.
 - **Not affiliated with MacPaw.**
@@ -25,6 +25,31 @@ sudo install -m 755 target/release/cmm /usr/local/bin/cmm
 
 The `extracted/` directory is read-only analysis material from the DMG and is not
 needed to build or run `cmm`.
+
+## The app (`CleanMac.app`)
+
+A SwiftUI front end in `app/` that drives `cmm` through its `--json` output: cleanup,
+review of large files and backups, app uninstall and leftovers, local AI models,
+maintenance, protection check, and a menu-bar item with the free disk space.
+
+```sh
+./app/build-app.sh   # builds cmm + the app (universal if the x86_64 Rust target is installed)
+./app/build-dmg.sh   # same, then packs build/CleanMac.dmg
+rustup target add x86_64-apple-darwin   # once, for the Intel slice
+cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+```
+
+Notes for distribution:
+
+- The app is **ad-hoc signed, not notarized** (no Apple Developer account). On another
+  Mac, Gatekeeper blocks the first launch: right-click the app and choose **Open**, or run
+  `xattr -cr /Applications/CleanMac.app`.
+- Moving items to the Trash goes through Finder so **Put Back** works; macOS asks once to
+  allow controlling Finder.
+- System caches and maintenance tasks ask for the administrator password.
+- Without **Full Disk Access** the Trash, Mail and some containers look empty; the app
+  warns and links to System Settings.
+- The icon is drawn by `app/icon/make-icon.sh`; the generated `AppIcon.icns` is committed.
 
 ## Quick start
 
@@ -318,7 +343,7 @@ Destructive JSON runs require `--yes`; `cmm` refuses to prompt into a JSON strea
 - **No malware removal or signature database.** `protect` is a triage report.
 - **Signed-bundle changes.** Language-file removal can break signatures. Universal
   binaries are not modified at all.
-- **No scheduler, menu bar, notifications, Finder extension, updater, or GUI.**
+- **No scheduler, notifications, Finder extension, or updater.** The `cmm` binary has no GUI; the app lives in `app/`.
 - **Cross-volume Trash moves** can fail with `EXDEV`; rerun with `--permanent` for
   files on a different volume when no `.Trashes` directory is available.
 
