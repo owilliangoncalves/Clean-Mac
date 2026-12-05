@@ -84,7 +84,7 @@ struct InstalledAppsView: View {
                 List(model.visible) { app in
                     AppRow(app: app, unusedDays: model.unusedDays) { model.uninstall(path: app.path) }
                 }
-                .listStyle(.inset)
+                .listStyle(.inset).scrollContentBackground(.hidden).background(Theme.ground)
             }
         }
         .searchable(text: $model.search, prompt: "Buscar apps")
@@ -96,6 +96,7 @@ struct AppRow: View {
     let app: AppInfo
     let unusedDays: Int
     let uninstall: () -> Void
+    @State private var hovering = false
 
     private var usage: String {
         guard let date = app.lastUsedDate else { return "Uso desconhecido" }
@@ -106,18 +107,22 @@ struct AppRow: View {
         HStack(spacing: 12) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.name).font(.headline)
+                Text(app.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                 HStack(spacing: 6) {
                     if let v = app.version, !v.isEmpty { Text("v\(v)") }
-                    Text(usage).foregroundStyle(app.isUnused(days: unusedDays) ? Color.orange : Color.secondary)
+                    Text(usage).foregroundStyle(app.isUnused(days: unusedDays) ? Theme.amber : Theme.muted)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer()
-            Text(formatBytes(app.size)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Button("Desinstalar…", action: uninstall).buttonStyle(.bordered)
+            if hovering { Button("Desinstalar…", action: uninstall).buttonStyle(.quiet) }
+            Text(formatBytes(app.size)).font(.plate(15)).foregroundStyle(Theme.ink)
+                .frame(minWidth: 84, alignment: .trailing)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .overlay(alignment: .bottom) { Rule() }
         .contextMenu {
             Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)]) }
             Button("Desinstalar…", action: uninstall)
@@ -165,7 +170,7 @@ struct UninstallSheet: View {
                 .frame(maxHeight: .infinity)
         case .failed(let message):
             VStack(spacing: 14) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.amber)
                 Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 24)
                 Button("Fechar") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -200,7 +205,7 @@ struct UninstallSheet: View {
                     Button("Desinstalar · \(formatBytes(model.selectedSize))") {
                         if model.permanent { confirmingPermanent = true } else { run() }
                     }
-                    .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                    .buttonStyle(.primary).tint(Theme.red)
                     .keyboardShortcut(.defaultAction)
                 }
             }
@@ -238,8 +243,8 @@ struct UninstallSheet: View {
     private func doneView(_ summary: CleanSummary) -> some View {
         VStack(spacing: 12) {
             Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 52)).foregroundStyle(summary.failed.isEmpty ? .green : .orange)
-            Text("\(formatBytes(summary.freed)) liberados").font(.title2.weight(.semibold))
+                .font(.system(size: 52)).foregroundStyle(summary.failed.isEmpty ? Theme.accent : Theme.amber)
+            Text("\(formatBytes(summary.freed)) liberados").font(.plate(32)).foregroundStyle(Theme.ink)
             if summary.skippedRoot > 0 {
                 Text("\(summary.skippedRoot) itens exigem administrador e foram ignorados.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -260,7 +265,7 @@ struct UninstallSheet: View {
                 .frame(maxHeight: 110).padding(.horizontal, 24)
             }
             Button("Concluir") { onFinished(); dismiss() }
-                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                .buttonStyle(.primary).keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

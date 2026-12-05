@@ -35,7 +35,7 @@ struct ModelsView: View {
     private var content: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(formatBytes(model.totalSize)).font(.system(size: 40, weight: .semibold, design: .rounded))
+                Text(formatBytes(model.totalSize)).font(.plate(40)).foregroundStyle(Theme.ink)
                 Text("\(model.models.count) modelos no disco").foregroundStyle(.secondary)
             }
             .padding(.top, 24).padding(.bottom, 12)
@@ -60,20 +60,20 @@ struct ModelsView: View {
                     }
                 }
             }
-            .listStyle(.inset)
+            .listStyle(.inset).scrollContentBackground(.hidden).background(Theme.ground)
 
             Divider()
             HStack {
-                Button("Atualizar") { Task { await model.load() } }
+                Button("Atualizar") { Task { await model.load() } }.buttonStyle(.quiet)
                 Spacer()
                 Toggle("Excluir permanentemente", isOn: $model.permanent)
-                    .toggleStyle(.checkbox).foregroundStyle(model.permanent ? .red : .secondary)
+                    .toggleStyle(.checkbox).foregroundStyle(model.permanent ? Theme.red : Theme.muted)
                 Button {
                     model.confirming = true
                 } label: {
                     Text(model.selectedSize > 0 ? "Remover \(formatBytes(model.selectedSize))" : "Remover").frame(minWidth: 130)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.primary)
                 .disabled(model.selected.isEmpty)
             }
             .padding(16)
@@ -110,7 +110,7 @@ struct ModelsView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: r.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .foregroundStyle(r.failures.isEmpty ? .green : .orange)
+                    .foregroundStyle(r.failures.isEmpty ? Theme.accent : Theme.amber)
                 Text("\(formatBytes(r.freed)) liberados").font(.headline)
                 Spacer()
                 Button { model.lastResult = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
@@ -120,7 +120,7 @@ struct ModelsView: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.container))
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
 }
