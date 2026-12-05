@@ -338,6 +338,8 @@ static FINDER_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 fn finder_trash_enabled() -> bool {
     cfg!(target_os = "macos")
         && !FINDER_UNAVAILABLE.load(Ordering::Relaxed)
+        // Finder belongs to the logged-in user; a root process cannot drive it.
+        && euid() != 0
         && env::var("CMM_TRASH_DIR").map(|v| v.is_empty()).unwrap_or(true)
         && env::var_os("CMM_NO_FINDER").is_none()
 }

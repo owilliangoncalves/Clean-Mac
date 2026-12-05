@@ -233,4 +233,26 @@ enum CMM {
             throw CMMError.failed(text.isEmpty ? error.localizedDescription : text)
         }
     }
+
+    static func elevatedCleanArgs(_ cats: [String], only: [String], permanent: Bool, force: Bool,
+                                  options: [String]) throws -> [String] {
+        // Estes valores vão para um comando de administrador: só nomes de categoria simples.
+        guard !cats.isEmpty, cats.allSatisfy({ $0.range(of: "^[a-z]+$", options: .regularExpression) != nil })
+        else { throw CMMError.failed("Categoria inválida.") }
+        return ["--json", "--no-color"] + cleanArgs(cats, only: only, permanent: permanent, force: force, options: options)
+    }
+
+    /// Limpa itens que exigem administrador (pede a senha ao usuário).
+    static func cleanElevated(_ cats: [String], only: [String], permanent: Bool, force: Bool,
+                              options: [String]) async throws -> CleanOutput {
+        let args = try elevatedCleanArgs(cats, only: only, permanent: permanent, force: force, options: options)
+        guard let bin = binaryURL else { throw CMMError.missingBinary }
+        let data = try await Privileged.run(binary: bin.path, args: args)
+        do {
+            return try decode(CleanOutput.self, from: data)
+        } catch {
+            let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw CMMError.failed(text.isEmpty ? error.localizedDescription : text)
+        }
+    }
 }

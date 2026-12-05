@@ -11,6 +11,8 @@ struct CleanSummary {
     let freed: Int64
     let failed: [CleanOutput.Entry]
     let skippedRoot: Int
+    /// O usuário cancelou o pedido de senha: os itens de administrador não foram tocados.
+    var adminCancelled = false
 }
 
 enum Phase {
@@ -53,9 +55,10 @@ final class CleanupModel: ObservableObject {
 
     // MARK: Seleção
 
-    /// Itens que exigem administrador ou de categorias só de listagem não podem ser marcados.
+    /// Só as categorias de listagem não podem ser marcadas. Itens de administrador podem,
+    /// mas nunca vêm marcados por padrão: marcá-los faz a limpeza pedir a senha.
     func isSelectable(_ item: ScanItem, in category: Category) -> Bool {
-        !category.listingOnly && !item.needsRoot
+        !category.listingOnly
     }
 
     private func selectable(_ result: CategoryResult) -> [ScanItem] {
@@ -67,6 +70,10 @@ final class CleanupModel: ObservableObject {
     var selectedItems: [ScanItem] { allItems.filter { selectedPaths.contains($0.path) } }
     var selectedSize: Int64 { selectedItems.reduce(0) { $0 + $1.size } }
     var hasCaution: Bool { selectedItems.contains(where: \.isCaution) }
+    var hasAdmin: Bool { selectedItems.contains(where: \.needsRoot) }
+    var includesSystem: Bool {
+        results.contains { $0.category == .system && $0.items.contains { selectedPaths.contains($0.path) } }
+    }
     var includesTrash: Bool {
         results.contains { $0.category == .trash && $0.items.contains { selectedPaths.contains($0.path) } }
     }
@@ -75,7 +82,7 @@ final class CleanupModel: ObservableObject {
     var cleanableSize: Int64 {
         results.reduce(0) { $0 + selectable($1).reduce(0) { $0 + $1.size } }
     }
-    /// Espaço visível, mas bloqueado (administrador ou somente listagem).
+    /// Espaço visível, mas que não dá para limpar (somente listagem).
     var lockedSize: Int64 {
         results.reduce(0) { $0 + $1.size } - cleanableSize
     }
@@ -107,7 +114,8 @@ final class CleanupModel: ObservableObject {
     }
 
     func applyDefaultSelection() {
-        selectedPaths = Set(results.filter { $0.category.selectedByDefault }.flatMap(selectable).map(\.path))
+        selectedPaths = Set(results.filter { $0.category.selectedByDefault }
+            .flatMap(selectable).filter { !$0.needsRoot }.map(\.path))
     }
 
     /// Junta os resultados por categoria. Um caminho achado por duas categorias
@@ -154,21 +162,56 @@ final class CleanupModel: ObservableObject {
         }
     }
 
+    private func categories(for items: [ScanItem]) -> [String] {
+        let paths = Set(items.map(\.path))
+        return results.filter { r in r.items.contains { paths.contains($0.path) } }.map(\.category.rawValue)
+    }
+
+    /// Limpa primeiro o que não precisa de privilégio e, se houver itens de administrador,
+    /// faz uma segunda passada com um único pedido de senha.
     func clean() async {
         let picked = selectedItems
         guard !picked.isEmpty else { return }
-        let cats = results.filter { r in r.items.contains { selectedPaths.contains($0.path) } }.map(\.category.rawValue)
+        let normal = picked.filter { !$0.needsRoot }
+        let admin = picked.filter(\.needsRoot)
+        let options = store.options.args
         phase = .cleaning
-        do {
-            let out = try await CMM.clean(cats, only: picked.map(\.path), permanent: permanent,
-                                          force: hasCaution, options: store.options.args)
-            refreshDisk()
-            phase = .done(CleanSummary(freed: out.freed,
-                                       failed: out.results.filter { !$0.ok },
-                                       skippedRoot: out.skippedRoot))
-        } catch {
-            phase = .failed(error.localizedDescription)
+
+        var freed: Int64 = 0
+        var failed: [CleanOutput.Entry] = []
+        var skippedRoot = 0
+        var cancelled = false
+
+        if !normal.isEmpty {
+            do {
+                let out = try await CMM.clean(categories(for: normal), only: normal.map(\.path), permanent: permanent,
+                                              force: normal.contains(where: \.isCaution), options: options)
+                freed += out.freed
+                failed += out.results.filter { !$0.ok }
+                skippedRoot += out.skippedRoot
+            } catch {
+                phase = .failed(error.localizedDescription)
+                return
+            }
         }
+        if !admin.isEmpty {
+            do {
+                let out = try await CMM.cleanElevated(categories(for: admin), only: admin.map(\.path), permanent: permanent,
+                                                      force: admin.contains(where: \.isCaution), options: options)
+                freed += out.freed
+                failed += out.results.filter { !$0.ok }
+                skippedRoot += out.skippedRoot
+            } catch Privileged.Failure.cancelled {
+                cancelled = true
+                skippedRoot += admin.count
+            } catch {
+                failed += admin.map {
+                    CleanOutput.Entry(path: $0.path, size: $0.size, ok: false, action: "failed", error: error.localizedDescription)
+                }
+            }
+        }
+        refreshDisk()
+        phase = .done(CleanSummary(freed: freed, failed: failed, skippedRoot: skippedRoot, adminCancelled: cancelled))
     }
 
     func reset() {
