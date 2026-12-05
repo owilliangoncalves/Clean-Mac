@@ -29,6 +29,28 @@ struct CleanOutput: Decodable {
     let freed: Int64
 }
 
+struct MaintenanceTask: Decodable, Identifiable {
+    let id: String
+    let description: String
+    let needsRoot: Bool
+}
+
+struct MaintenanceOutcome: Decodable {
+    struct Step: Decodable, Identifiable {
+        let command: String
+        let ok: Bool
+        /// Não executado: exige administrador e o cmm não está como root.
+        let skipped: Bool
+        let needsRoot: Bool
+        let error: String?
+        var id: String { command }
+    }
+    let task: String
+    let ok: Bool
+    let steps: [Step]
+    let snapshots: [String]?
+}
+
 enum CMMError: LocalizedError {
     case missingBinary
     case failed(String)
@@ -65,13 +87,19 @@ enum CMM {
             let data = out.fileHandleForReading.readDataToEndOfFile()
             let errData = err.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
+            // O cmm sai com 1 quando algum item falha, mas ainda imprime o relatório em JSON.
+            if let result = try? decode(T.self, from: data) { return result }
             guard p.terminationStatus == 0 else {
                 throw CMMError.failed(String(decoding: errData, as: UTF8.self))
             }
-            let dec = JSONDecoder()
-            dec.keyDecodingStrategy = .convertFromSnakeCase
-            return try dec.decode(T.self, from: data)
+            return try decode(T.self, from: data)
         }.value
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        return try dec.decode(T.self, from: data)
     }
 
     static func scan(_ cat: String) async throws -> ScanOutput {
@@ -80,5 +108,13 @@ enum CMM {
 
     static func clean(_ cats: [String]) async throws -> CleanOutput {
         try await run(["clean"] + cats + ["--yes"], as: CleanOutput.self)
+    }
+
+    static func maintenanceTasks() async throws -> [MaintenanceTask] {
+        try await run(["maintenance"], as: [MaintenanceTask].self)
+    }
+
+    static func maintenance(_ task: String, purgeSize: String = "5GB") async throws -> MaintenanceOutcome {
+        try await run(["maintenance", task, "--yes", "--size", purgeSize], as: MaintenanceOutcome.self)
     }
 }
