@@ -61,6 +61,9 @@ enum Command {
         /// Allow caution-level items (Xcode archives, languages, etc.).
         #[arg(long)]
         force: bool,
+        /// Clean only these scanned paths (repeatable); anything the scan did not list is ignored.
+        #[arg(long = "only", value_name = "PATH")]
+        only: Vec<PathBuf>,
         #[command(flatten)]
         opts: ScanOpts,
     },
@@ -238,6 +241,7 @@ fn run() -> Result<()> {
             permanent,
             dry_run,
             force,
+            only,
             opts,
         } => {
             let mut cats = Category::parse_list(&categories)?;
@@ -268,7 +272,11 @@ fn run() -> Result<()> {
                 cats.retain(|c| *c != Category::Binaries);
             }
             let scan_opts = opts.to_options()?;
-            let output = scanners::scan_categories(&cats, &scan_opts)?;
+            let mut output = scanners::scan_categories(&cats, &scan_opts)?;
+            if !only.is_empty() {
+                let wanted: std::collections::HashSet<&PathBuf> = only.iter().collect();
+                output.items.retain(|i| wanted.contains(&i.path));
+            }
             let report = ScanReport::new(output.items, output.warnings);
             if !yes && !dry_run && !cli.json {
                 util::print_scan(&report, cli.no_color, false);

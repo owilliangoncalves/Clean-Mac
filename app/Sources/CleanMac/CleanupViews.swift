@@ -1,41 +1,112 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Início
 
-struct IdleView: View {
+struct IdleView<Options: View>: View {
     @ObservedObject var model: CleanupModel
+    let title: String
+    let subtitle: String
+    let symbol: String?
+    @ViewBuilder let options: () -> Options
+
     private var used: Double {
         model.diskTotal > 0 ? Double(model.diskTotal - model.diskFree) / Double(model.diskTotal) : 0
     }
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            ZStack {
-                Circle().stroke(.quaternary, lineWidth: 14)
-                Circle().trim(from: 0, to: used)
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 2) {
-                    Text(formatBytes(model.diskFree)).font(.system(size: 30, weight: .semibold, design: .rounded))
-                    Text("livres de \(formatBytes(model.diskTotal))").font(.callout).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(spacing: 24) {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 54, weight: .light)).foregroundStyle(.secondary)
+                        .padding(.top, 24)
+                } else {
+                    ZStack {
+                        Circle().stroke(.quaternary, lineWidth: 14)
+                        Circle().trim(from: 0, to: used)
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        VStack(spacing: 2) {
+                            Text(formatBytes(model.diskFree)).font(.system(size: 30, weight: .semibold, design: .rounded))
+                            Text("livres de \(formatBytes(model.diskTotal))").font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: 210, height: 210).padding(.top, 16)
+                }
+
+                VStack(spacing: 6) {
+                    Text(title).font(.title2.weight(.semibold))
+                    Text(subtitle).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+
+                Button { Task { await model.scan() } } label: {
+                    Text("Analisar").font(.headline).frame(width: 160, height: 28)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+
+                DisclosureGroup("Opções de análise") {
+                    options().padding(.top, 8)
+                }
+                .frame(maxWidth: 440)
+                .padding(.bottom, 24)
+            }
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+struct CleanupOptionsView: View {
+    @ObservedObject var store: OptionsStore
+
+    var body: some View {
+        Form {
+            Picker("Downloads parados há mais de", selection: $store.options.downloadsOlderDays) {
+                ForEach([7, 14, 30, 60, 90, 180], id: \.self) { Text("\($0) dias").tag($0) }
+            }
+            Picker("Tamanho mínimo em Downloads", selection: $store.options.downloadsMinSize) {
+                ForEach(["10MB", "50MB", "100MB", "500MB", "1GB"], id: \.self) { Text($0).tag($0) }
+            }
+            Toggle("Incluir arquivos (Archives) do Xcode", isOn: $store.options.xcodeArchives)
+            Toggle("Incluir simuladores do Xcode", isOn: $store.options.includeSimulators)
+        }
+        .formStyle(.grouped).scrollDisabled(true)
+    }
+}
+
+struct ReviewOptionsView: View {
+    @ObservedObject var store: OptionsStore
+    @State private var choosingFolder = false
+
+    var body: some View {
+        Form {
+            Picker("Tamanho mínimo", selection: $store.options.largeMinSize) {
+                ForEach(["100MB", "250MB", "500MB", "1GB", "2GB", "5GB"], id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Parados há mais de", selection: $store.options.largeOlderDays) {
+                ForEach([30, 90, 180, 365], id: \.self) { Text("\($0) dias").tag($0) }
+            }
+            Picker("Máximo de arquivos", selection: $store.options.largeLimit) {
+                ForEach([25, 50, 100, 200], id: \.self) { Text("\($0)").tag($0) }
+            }
+            LabeledContent("Pasta") {
+                HStack {
+                    Text(store.options.largePath.isEmpty ? "Pasta pessoal"
+                         : (store.options.largePath as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    Button("Escolher…") { choosingFolder = true }
+                    if !store.options.largePath.isEmpty {
+                        Button("Limpar") { store.options.largePath = "" }
+                    }
                 }
             }
-            .frame(width: 210, height: 210)
-
-            VStack(spacing: 6) {
-                Text("Libere espaço com segurança").font(.title2.weight(.semibold))
-                Text("Os arquivos vão para a Lixeira, então você pode desfazer.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Button { Task { await model.scan() } } label: {
-                Text("Analisar").font(.headline).frame(width: 160, height: 28)
-            }
-            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-            Spacer()
+            Toggle("Incluir o backup mais recente de cada aparelho", isOn: $store.options.includeLatestBackups)
+            TextField("Idiomas para manter", text: $store.options.keepLanguages, prompt: Text("pt, pt_BR"))
         }
-        .padding(32)
+        .formStyle(.grouped).scrollDisabled(true)
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { store.options.largePath = url.path }
+        }
     }
 }
 
@@ -58,23 +129,31 @@ struct BusyView: View {
 struct ResultsView: View {
     @ObservedObject var model: CleanupModel
 
+    private var confirmMessage: String {
+        if model.hasCaution {
+            return "Inclui itens que alteram apps assinados. Eles podem parar de abrir e precisar ser reinstalados."
+        }
+        if model.permanent { return "Os itens serão apagados de forma permanente e não passam pela Lixeira." }
+        if model.includesTrash { return "A Lixeira será esvaziada de forma permanente. Os demais itens vão para a Lixeira." }
+        return "Os itens selecionados serão movidos para a Lixeira."
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(formatBytes(model.totalSize)).font(.system(size: 40, weight: .semibold, design: .rounded))
-                Text(model.results.isEmpty ? "Seu Mac já está limpo." : "podem ser liberados")
+                Text(formatBytes(model.cleanableSize)).font(.system(size: 40, weight: .semibold, design: .rounded))
+                Text(model.results.isEmpty ? "Nada encontrado com essas opções." : "podem ser liberados")
                     .foregroundStyle(.secondary)
+                if model.lockedSize > 0 {
+                    Text("+ \(formatBytes(model.lockedSize)) exigem administrador ou são somente listagem")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
             }
             .padding(.top, 28).padding(.bottom, 16)
 
             ScrollView {
                 VStack(spacing: 10) {
-                    ForEach(model.results) { r in
-                        CategoryCard(result: r, isOn: model.selected.contains(r.category),
-                                     expanded: model.expanded.contains(r.category),
-                                     toggle: { model.toggle(r.category) },
-                                     expand: { model.toggleExpanded(r.category) })
-                    }
+                    ForEach(model.results) { r in CategoryCard(model: model, result: r) }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 12)
             }
@@ -83,6 +162,9 @@ struct ResultsView: View {
             HStack {
                 Button("Voltar") { model.reset() }
                 Spacer()
+                Toggle("Excluir permanentemente", isOn: $model.permanent)
+                    .toggleStyle(.checkbox).foregroundStyle(model.permanent ? .red : .secondary)
+                    .help("Apaga sem passar pela Lixeira. Não dá para desfazer.")
                 Button {
                     model.confirming = true
                 } label: {
@@ -90,30 +172,45 @@ struct ResultsView: View {
                         .frame(minWidth: 130)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(model.selected.isEmpty)
+                .disabled(model.selectedPaths.isEmpty)
                 .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
         .confirmationDialog("Limpar \(formatBytes(model.selectedSize))?", isPresented: $model.confirming, titleVisibility: .visible) {
-            Button("Limpar") { Task { await model.clean() } }
+            if model.hasCaution || model.permanent {
+                Button("Limpar mesmo assim", role: .destructive) { Task { await model.clean() } }
+            } else {
+                Button("Limpar") { Task { await model.clean() } }
+            }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text(model.selected.contains(.trash)
-                 ? "A Lixeira será esvaziada de forma permanente. Os demais itens vão para a Lixeira."
-                 : "Os itens selecionados serão movidos para a Lixeira.")
+            Text(confirmMessage)
         }
     }
 }
 
+struct CheckBox: View {
+    let state: CheckState
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: state == .on ? "checkmark.square.fill" : state == .mixed ? "minus.square.fill" : "square")
+                .font(.title3)
+                .foregroundStyle(state == .off ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35)
+    }
+}
+
 struct CategoryCard: View {
+    @ObservedObject var model: CleanupModel
     let result: CategoryResult
-    let isOn: Bool
-    let expanded: Bool
-    let toggle: () -> Void
-    let expand: () -> Void
 
     private var cat: Category { result.category }
+    private var expanded: Bool { model.expanded.contains(cat) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -126,48 +223,79 @@ struct CategoryCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(cat.title).font(.headline)
-                        if cat.needsReview {
-                            Text("Revisar").font(.caption2.weight(.medium))
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(.orange.opacity(0.18), in: Capsule())
-                                .foregroundStyle(.orange)
-                        }
+                        badge
                     }
                     Text(cat.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 Text(formatBytes(result.size)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Button { withAnimation { expand() } } label: {
+                Button { withAnimation { model.toggleExpanded(cat) } } label: {
                     Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0))
                         .foregroundStyle(.secondary).frame(width: 18)
                 }
                 .buttonStyle(.plain).help("Ver arquivos")
-                Toggle("", isOn: Binding(get: { isOn }, set: { _ in toggle() }))
-                    .toggleStyle(.checkbox).labelsHidden()
+                CheckBox(state: model.state(of: result), enabled: model.canSelect(result)) { model.toggle(result) }
             }
             .padding(12)
 
             if expanded {
                 Divider().padding(.horizontal, 12)
-                VStack(spacing: 6) {
-                    ForEach(result.items.prefix(8)) { item in
-                        HStack {
-                            Text((item.path as NSString).abbreviatingWithTildeInPath)
-                                .lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text(formatBytes(item.size)).monospacedDigit()
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(result.items) { item in ItemRow(model: model, category: cat, item: item) }
                     }
-                    if result.items.count > 8 {
-                        Text("+ \(result.items.count - 8) itens").font(.caption).foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    .padding(12)
                 }
-                .padding(12)
+                .frame(maxHeight: 240)
             }
         }
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var badge: some View {
+        switch cat.badge {
+        case .review:
+            tag("Revisar", .orange)
+        case .caution:
+            tag(cat.listingOnly ? "Somente listagem" : "Cuidado", cat.listingOnly ? .gray : .red)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func tag(_ text: String, _ color: Color) -> some View {
+        Text(text).font(.caption2.weight(.medium))
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(color.opacity(0.18), in: Capsule())
+            .foregroundStyle(color)
+    }
+}
+
+struct ItemRow: View {
+    @ObservedObject var model: CleanupModel
+    let category: Category
+    let item: ScanItem
+
+    var body: some View {
+        let selectable = model.isSelectable(item, in: category)
+        HStack(spacing: 8) {
+            if !category.listingOnly {
+                CheckBox(state: model.selectedPaths.contains(item.path) ? .on : .off, enabled: selectable) {
+                    model.toggle(item)
+                }
+            }
+            if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).help("Exige administrador") }
+            Text((item.path as NSString).abbreviatingWithTildeInPath)
+                .lineLimit(1).truncationMode(.middle)
+                .help(item.note.map { "\($0)\n\(item.path)" } ?? item.path)
+            Spacer()
+            Text(formatBytes(item.size)).monospacedDigit()
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+            } label: { Image(systemName: "magnifyingglass") }
+            .buttonStyle(.plain).help("Mostrar no Finder")
+        }
+        .font(.caption).foregroundStyle(.secondary)
     }
 }
 

@@ -39,8 +39,17 @@ enum AppSection: String, CaseIterable, Identifiable {
 }
 
 struct ContentView: View {
-    @StateObject private var cleanup = CleanupModel()
+    @StateObject private var store: OptionsStore
+    @StateObject private var cleanup: CleanupModel
+    @StateObject private var review: CleanupModel
     @State private var section: AppSection? = .cleanup
+
+    init() {
+        let store = OptionsStore()
+        _store = StateObject(wrappedValue: store)
+        _cleanup = StateObject(wrappedValue: CleanupModel(categories: Category.cleanup, store: store))
+        _review = StateObject(wrappedValue: CleanupModel(categories: Category.review, store: store))
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -50,7 +59,17 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
         } detail: {
             switch section ?? .cleanup {
-            case .cleanup: CleanupFlowView(model: cleanup)
+            case .cleanup:
+                CleanupFlowView(model: cleanup, title: "Libere espaço com segurança",
+                                subtitle: "Os arquivos vão para a Lixeira, então você pode desfazer.", symbol: nil) {
+                    CleanupOptionsView(store: store)
+                }
+            case .review:
+                CleanupFlowView(model: review, title: "Revise antes de apagar",
+                                subtitle: "Arquivos grandes, backups e idiomas. Nada é marcado por padrão.",
+                                symbol: AppSection.review.symbol) {
+                    ReviewOptionsView(store: store)
+                }
             case let s: ComingSoonView(section: s)
             }
         }
@@ -59,16 +78,20 @@ struct ContentView: View {
 }
 
 /// Fluxo de limpeza: início → análise → resultados → conclusão.
-struct CleanupFlowView: View {
+struct CleanupFlowView<Options: View>: View {
     @ObservedObject var model: CleanupModel
+    let title: String
+    let subtitle: String
+    let symbol: String?
+    @ViewBuilder let options: () -> Options
 
     var body: some View {
         ZStack {
             switch model.phase {
-            case .idle: IdleView(model: model)
+            case .idle: IdleView(model: model, title: title, subtitle: subtitle, symbol: symbol, options: options)
             case .scanning: BusyView(title: "Analisando seu Mac…", subtitle: "Isso leva alguns segundos.")
             case .results: ResultsView(model: model)
-            case .cleaning: BusyView(title: "Limpando…", subtitle: "Movendo arquivos para a Lixeira.")
+            case .cleaning: BusyView(title: "Limpando…", subtitle: model.permanent ? "Apagando permanentemente." : "Movendo arquivos para a Lixeira.")
             case .done(let summary): DoneView(model: model, summary: summary)
             case .failed(let msg): FailedView(model: model, message: msg)
             }
