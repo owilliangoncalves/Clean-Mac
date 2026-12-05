@@ -268,7 +268,7 @@ pub fn remove_model(query: &str, permanent: bool) -> Result<Vec<RemovalResult>> 
     let q = query.to_ascii_lowercase();
 
     let mut ollama = ollama_models();
-    let matched: Vec<usize> = ollama
+    let mut matched: Vec<usize> = ollama
         .iter()
         .enumerate()
         .filter(|(_, m)| {
@@ -280,6 +280,15 @@ pub fn remove_model(query: &str, permanent: bool) -> Result<Vec<RemovalResult>> 
         })
         .map(|(i, _)| i)
         .collect();
+    // A full path from `cmm models` must win over longer names that contain it.
+    let exact: Vec<usize> = matched
+        .iter()
+        .copied()
+        .filter(|i| ollama[*i].manifest.to_string_lossy() == query)
+        .collect();
+    if !exact.is_empty() {
+        matched = exact;
+    }
     if matched.len() > 1 {
         let names: Vec<&str> = matched.iter().map(|i| ollama[*i].name.as_str()).collect();
         bail!(
@@ -334,10 +343,18 @@ pub fn remove_model(query: &str, permanent: bool) -> Result<Vec<RemovalResult>> 
 
     // LM Studio file match.
     let lm = lmstudio_items();
-    let matched: Vec<&Item> = lm
+    let mut matched: Vec<&Item> = lm
         .iter()
         .filter(|i| i.path.to_string_lossy().to_ascii_lowercase().contains(&q))
         .collect();
+    let exact: Vec<&Item> = matched
+        .iter()
+        .copied()
+        .filter(|i| i.path.to_string_lossy() == query)
+        .collect();
+    if !exact.is_empty() {
+        matched = exact;
+    }
     if matched.len() > 1 {
         bail!(
             "'{query}' matches {} LM Studio files. Be more specific.",
@@ -360,7 +377,7 @@ pub fn remove_model(query: &str, permanent: bool) -> Result<Vec<RemovalResult>> 
     // so remove the model directory and then any of its blobs that are no
     // longer referenced by another model.
     let hf = hf_models();
-    let matched: Vec<usize> = hf
+    let mut matched: Vec<usize> = hf
         .iter()
         .enumerate()
         .filter(|(_, m)| {
@@ -369,6 +386,14 @@ pub fn remove_model(query: &str, permanent: bool) -> Result<Vec<RemovalResult>> 
         })
         .map(|(i, _)| i)
         .collect();
+    let exact: Vec<usize> = matched
+        .iter()
+        .copied()
+        .filter(|i| hf[*i].dir.to_string_lossy() == query)
+        .collect();
+    if !exact.is_empty() {
+        matched = exact;
+    }
     if matched.len() > 1 {
         let names: Vec<&str> = matched.iter().map(|i| hf[*i].name.as_str()).collect();
         bail!(

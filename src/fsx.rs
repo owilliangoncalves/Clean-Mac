@@ -1,10 +1,12 @@
 use anyhow::{bail, Context, Result};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use walkdir::WalkDir;
 
 pub fn home() -> PathBuf {
@@ -326,6 +328,88 @@ pub fn assert_safe_to_remove(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Set once Finder refused a request (for example, Automation permission was
+/// denied), so the rest of the run does not ask again and falls back to rename.
+static FINDER_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
+
+/// Finder is the only route that records where an item came from, which is what
+/// makes "Put Back" work. A plain rename into ~/.Trash moves the file but loses
+/// that. A custom `CMM_TRASH_DIR` (tests, isolated runs) always uses rename.
+fn finder_trash_enabled() -> bool {
+    cfg!(target_os = "macos")
+        && !FINDER_UNAVAILABLE.load(Ordering::Relaxed)
+        && env::var("CMM_TRASH_DIR").map(|v| v.is_empty()).unwrap_or(true)
+        && env::var_os("CMM_NO_FINDER").is_none()
+}
+
+fn run_osascript(script: &str, limit: Duration) -> bool {
+    let mut child = match Command::new("osascript")
+        .arg("-e")
+        .arg(script)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => return false,
+    };
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if start.elapsed() > limit => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => return false,
+        }
+    }
+}
+
+/// Moves paths to the Trash through Finder, in batches. Returns the paths that
+/// are gone afterwards; callers fall back to `remove_one` for the rest. The path
+/// guards run first, and symlinks are skipped because Finder would resolve them.
+pub fn trash_with_finder(paths: &[PathBuf]) -> HashSet<PathBuf> {
+    let mut done = HashSet::new();
+    if !finder_trash_enabled() {
+        return done;
+    }
+    let eligible: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|p| assert_safe_to_remove(p).is_ok())
+        .filter(|p| {
+            fs::symlink_metadata(p)
+                .map(|m| !m.file_type().is_symlink())
+                .unwrap_or(false)
+        })
+        .collect();
+    for chunk in eligible.chunks(100) {
+        let list = chunk
+            .iter()
+            .map(|p| {
+                let quoted = p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+                format!("POSIX file \"{quoted}\"")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let script = format!("tell application \"Finder\" to delete {{{list}}}");
+        let ok = run_osascript(&script, Duration::from_secs(120));
+        let before = done.len();
+        for path in chunk {
+            if fs::symlink_metadata(path).is_err() {
+                done.insert((*path).clone());
+            }
+        }
+        if !ok && done.len() == before {
+            FINDER_UNAVAILABLE.store(true, Ordering::Relaxed);
+            break;
+        }
+    }
+    done
+}
+
 pub fn remove_one(path: &Path, permanent: bool) -> Result<&'static str> {
     assert_safe_to_remove(path)?;
     let meta =
@@ -342,6 +426,13 @@ pub fn remove_one(path: &Path, permanent: bool) -> Result<&'static str> {
         return Ok("deleted");
     }
 
+    if finder_trash_enabled()
+        && !meta.file_type().is_symlink()
+        && trash_with_finder(&[path.to_path_buf()]).contains(path)
+    {
+        return Ok("moved to Trash");
+    }
+
     let trash = trash_dir_for(path);
     fs::create_dir_all(&trash)
         .with_context(|| format!("failed to create Trash at {}", trash.display()))?;
@@ -350,6 +441,7 @@ pub fn remove_one(path: &Path, permanent: bool) -> Result<&'static str> {
         .ok_or_else(|| anyhow::anyhow!("cannot determine file name for {}", path.display()))?;
     let dest = unique_destination(&trash, name);
     match fs::rename(path, &dest) {
+        Ok(()) if FINDER_UNAVAILABLE.load(Ordering::Relaxed) => Ok("moved to Trash (Put Back unavailable)"),
         Ok(()) => Ok("moved to Trash"),
         Err(err) if err.raw_os_error() == Some(18) => {
             bail!(
