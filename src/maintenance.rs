@@ -54,11 +54,7 @@ impl Task {
 pub fn print_tasks() {
     println!("Maintenance tasks:");
     for task in Task::ALL {
-        println!(
-            "  {:<12} {}",
-            task.id(),
-            task.description()
-        );
+        println!("  {:<12} {}", task.id(), task.description());
     }
     println!();
     println!("Example: cmm maintenance dns --yes");
@@ -113,7 +109,11 @@ fn steps(task: Task, purge_size: u64) -> Vec<Step> {
         }
         Task::Purgeable => {
             let bytes = purge_size.max(1024 * 1024 * 1024).to_string();
-            vec![step("tmutil", &["thinlocalsnapshots", "/", &bytes, "4"], true)]
+            vec![step(
+                "tmutil",
+                &["thinlocalsnapshots", "/", &bytes, "4"],
+                true,
+            )]
         }
         Task::Ram => vec![step("purge", &[], true)],
         Task::Weekly => vec![periodic(), flush(), hup()],
@@ -196,7 +196,14 @@ pub fn run_json(task: Task, yes: bool, purge_size: u64) -> Result<Outcome> {
             Ok(o) if o.status.success() => (true, None),
             Ok(o) => {
                 let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                (false, Some(if stderr.is_empty() { o.status.to_string() } else { stderr }))
+                (
+                    false,
+                    Some(if stderr.is_empty() {
+                        o.status.to_string()
+                    } else {
+                        stderr
+                    }),
+                )
             }
             Err(e) => (false, Some(e.to_string())),
         };
@@ -275,7 +282,8 @@ mod tests {
 
     #[test]
     fn every_task_is_listed_with_a_unique_id() {
-        let ids: std::collections::HashSet<String> = task_infos().into_iter().map(|t| t.id).collect();
+        let ids: std::collections::HashSet<String> =
+            task_infos().into_iter().map(|t| t.id).collect();
         assert_eq!(ids.len(), Task::ALL.len());
     }
 }

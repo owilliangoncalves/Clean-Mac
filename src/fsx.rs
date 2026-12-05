@@ -391,7 +391,10 @@ pub fn trash_with_finder(paths: &[PathBuf]) -> HashSet<PathBuf> {
         let list = chunk
             .iter()
             .map(|p| {
-                let quoted = p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+                let quoted = p
+                    .to_string_lossy()
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"");
                 format!("POSIX file \"{quoted}\"")
             })
             .collect::<Vec<_>>()
@@ -443,7 +446,9 @@ pub fn remove_one(path: &Path, permanent: bool) -> Result<&'static str> {
         .ok_or_else(|| anyhow::anyhow!("cannot determine file name for {}", path.display()))?;
     let dest = unique_destination(&trash, name);
     match fs::rename(path, &dest) {
-        Ok(()) if FINDER_UNAVAILABLE.load(Ordering::Relaxed) => Ok("moved to Trash (Put Back unavailable)"),
+        Ok(()) if FINDER_UNAVAILABLE.load(Ordering::Relaxed) => {
+            Ok("moved to Trash (Put Back unavailable)")
+        }
         Ok(()) => Ok("moved to Trash"),
         Err(err) if err.raw_os_error() == Some(18) => {
             bail!(
