@@ -32,6 +32,41 @@ A SwiftUI front end in `app/` that drives `cmm` through its `--json` output: cle
 review of large files and backups, app uninstall and leftovers, local AI models,
 maintenance, protection check, and a menu-bar item with the free disk space.
 
+### Download (no tools needed)
+
+Each release on GitHub has a ready-made `CleanMac-<version>.dmg` (plus a `.sha256` to verify it).
+Open it and drag CleanMac to Applications; nothing else has to be installed. The app is not
+notarized, so the first launch needs a right-click > **Open** (see the notes below).
+
+**Publishing a release** (maintainers): set `version` in `Cargo.toml`, then
+`git tag vX.Y.Z && git push origin vX.Y.Z`. The *Gerar DMG* workflow
+(`.github/workflows/dmg.yml`, on a `macos-26` runner) runs the Rust and Swift tests, builds the
+universal DMG and opens a **draft** release with the DMG and its checksum attached; review it on
+GitHub and press **Publish**. The tag must match `Cargo.toml` or the run fails. Pull requests that
+change the build scripts or the workflow, and manual runs, only produce the DMG as a downloadable
+artifact (nothing is published).
+
+### Installing: build the `.dmg` on your own Mac
+
+```sh
+./criar-dmg.sh              # checks the Mac, builds everything, writes dist/CleanMac-<version>.dmg
+./criar-dmg.sh --verificar  # only checks that the Mac has what is needed (builds nothing)
+./criar-dmg.sh --instalar   # also copies the app to /Applications
+```
+
+Needs macOS 14+, the full **Xcode** (the Command Line Tools alone are not enough: the UI uses
+SwiftUI macros) and **Rust** (https://rustup.rs). The script checks all of that first and says,
+in plain language, what is missing and how to get it. If the Intel Rust target is absent and
+`rustup` exists, it offers to install it so the app also runs on Intel Macs. Other options:
+`--sim` (answer yes to everything), `--nao-abrir`, `--so-esta-arquitetura`, `--verbose`, `--ajuda`.
+A failed build keeps its full log in `dist/compilacao.log`.
+
+Because the app is built on the Mac that runs it, it has no quarantine flag and opens without
+the Gatekeeper warning there. A `.dmg` carried to another Mac is not notarized and needs the steps
+below.
+
+### Building by hand
+
 ```sh
 ./app/build-app.sh   # builds cmm + the app (universal if the x86_64 Rust target is installed)
 ./app/build-dmg.sh   # same, then packs build/CleanMac.dmg
