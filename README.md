@@ -49,7 +49,9 @@ Notes for distribution:
 - System caches and maintenance tasks ask for the administrator password.
 - Without **Full Disk Access** the Trash, Mail and some containers look empty; the app
   warns and links to System Settings.
-- The icon is drawn by `app/icon/make-icon.sh`; the generated `AppIcon.icns` is committed.
+- The icon is an Icon Composer package, `app/icon/AppIcon.icon` (flat blue fill + an engraved
+  broom layer drawn by `app/icon/make-icon.sh`). `build-app.sh` compiles it with `actool`; recent
+  macOS needs this format, otherwise it shrinks the icon onto a gray plate.
 
 ## Quick start
 
