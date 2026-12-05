@@ -113,6 +113,9 @@ enum Command {
         /// Quit the app before removing it.
         #[arg(long)]
         quit: bool,
+        /// Remove only these listed paths (repeatable); anything else is ignored.
+        #[arg(long = "only", value_name = "PATH")]
+        only: Vec<PathBuf>,
     },
     /// Find files left behind by applications that are no longer installed.
     Leftovers {
@@ -414,6 +417,7 @@ fn run() -> Result<()> {
             dry_run,
             keep_leftovers,
             quit,
+            only,
         } => {
             let meta = uninstall::resolve_app(&app)?;
             if meta.system {
@@ -438,6 +442,10 @@ fn run() -> Result<()> {
                 ];
             if !keep_leftovers {
                 items.extend(uninstall::find_app_leftovers(&meta));
+            }
+            if !only.is_empty() {
+                let wanted: std::collections::HashSet<&PathBuf> = only.iter().collect();
+                items.retain(|i| wanted.contains(&i.path));
             }
             let report = ScanReport::new(items, Vec::new());
             if dry_run {
@@ -468,11 +476,10 @@ fn run() -> Result<()> {
             if quit {
                 if uninstall::quit_app(&meta) {
                     if !cli.json {
-                        println!("Asked {} to quit.", meta.name);
+                        println!("{} is not running.", meta.name);
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(700));
                 } else if !cli.json {
-                    println!("Could not quit {}; continuing.", meta.name);
+                    println!("{} is still running; continuing.", meta.name);
                 }
             }
             let outcome = clean::clean_items(

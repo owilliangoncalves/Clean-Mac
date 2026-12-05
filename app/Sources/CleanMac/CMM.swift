@@ -31,6 +31,37 @@ struct CleanOutput: Decodable {
     let freed: Int64
 }
 
+struct AppInfo: Decodable, Identifiable {
+    let name: String
+    let bundleId: String?
+    let version: String?
+    let path: String
+    let size: Int64
+    let lastUsed: String?
+    let system: Bool
+    var id: String { path }
+
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        return f
+    }()
+
+    var lastUsedDate: Date? { lastUsed.flatMap { Self.formatter.date(from: $0) } }
+
+    /// Sem data conhecida conta como não usado, igual ao filtro do motor.
+    func isUnused(days: Int, now: Date = Date()) -> Bool {
+        guard let used = lastUsedDate else { return true }
+        return now.timeIntervalSince(used) >= Double(days) * 86_400
+    }
+}
+
+struct UninstallOutput: Decodable {
+    let scan: ScanOutput
+    let clean: CleanOutput
+}
+
 struct MaintenanceTask: Decodable, Identifiable {
     let id: String
     let description: String
@@ -129,5 +160,26 @@ enum CMM {
 
     static func maintenance(_ task: String, purgeSize: String = "5GB") async throws -> MaintenanceOutcome {
         try await run(["maintenance", task, "--yes", "--size", purgeSize], as: MaintenanceOutcome.self)
+    }
+
+    static func apps() async throws -> [AppInfo] {
+        try await run(["apps"], as: [AppInfo].self)
+    }
+
+    /// Lista o app e os arquivos relacionados sem remover nada.
+    static func uninstallPreview(_ app: String) async throws -> ScanOutput {
+        try await run(["uninstall", app, "--dry-run"], as: ScanOutput.self)
+    }
+
+    static func uninstallArgs(_ app: String, only: [String], quit: Bool, permanent: Bool) -> [String] {
+        var args = ["uninstall", app, "--yes"]
+        if quit { args.append("--quit") }
+        if permanent { args.append("--permanent") }
+        for path in only { args += ["--only", path] }
+        return args
+    }
+
+    static func uninstall(_ app: String, only: [String], quit: Bool, permanent: Bool) async throws -> UninstallOutput {
+        try await run(uninstallArgs(app, only: only, quit: quit, permanent: permanent), as: UninstallOutput.self)
     }
 }

@@ -146,7 +146,7 @@ final class CleanupModel: ObservableObject {
                 for try await (cat, out) in group { found[cat] = out.items }
             }
             results = Self.merge(found, order: categories)
-            expanded = []
+            expanded = results.count == 1 ? [results[0].category] : []
             applyDefaultSelection()
             phase = .results
         } catch {
