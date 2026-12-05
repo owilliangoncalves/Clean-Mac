@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   folder (`clang`, `com.apple.metal`, `com.apple.metalfe`, `com.apple.mediaanalysisd`,
   `com.apple.photoanalysisd`). The path guards accept exactly those five folders in
   `/private/var/folders/<xx>/<id>/C/` and still refuse everything else there, notably `T/`.
+- The compiled-program cache of the media-analysis services (`com.apple.mediaanalysisd`,
+  `com.apple.photoanalysisd`, in their containers) is listed in the same category when the app can read it
+  (Full Disk Access). The system rebuilds it on next use.
 - The downloaded media of Telegram (Mac App Store build) is listed in the same category as a **review** item:
   never pre-selected, only while Telegram is closed, and only when the engine can read the group container
   (Full Disk Access). Media of secret chats is not recoverable from the cloud.

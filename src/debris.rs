@@ -16,6 +16,10 @@
 //! folder (`/private/var/folders/<xx>/<id>/C/`): the compiler's module cache and the shader and
 //! media-analysis caches (see `fsx::SYSTEM_CACHE_NAMES`). Only those names, and nothing from `T/`.
 //!
+//! The caches of the media-analysis services live in their own containers
+//! (`~/Library/Containers/<service>/Data/Library/Caches/<service>`): machine-learning programs compiled for
+//! this Mac, rebuilt by the system on next use. Reading them needs Full Disk Access.
+//!
 //! One exception to "harmless": the downloaded media of Telegram (Mac App Store build) is listed for
 //! review, never pre-selected. It comes back from the Telegram cloud, except for secret chats.
 
@@ -65,6 +69,9 @@ const MIN_SIZE: u64 = 1_000_000;
 const MAX_DEPTH: usize = 5;
 /// A cache touched this recently belongs to an app that is still running.
 const FRESH: Duration = Duration::from_secs(300);
+
+/// Services whose container cache holds only programs compiled for this Mac.
+const CONTAINER_CACHES: &[&str] = &["com.apple.mediaanalysisd", "com.apple.photoanalysisd"];
 
 /// Group container of the Telegram Mac App Store build: `<team id>.ru.keepcoder.Telegram`.
 const TELEGRAM_GROUP_SUFFIX: &str = ".ru.keepcoder.Telegram";
@@ -267,11 +274,38 @@ pub fn scan_debris(home: &Path) -> Vec<Item> {
 fn scan_debris_with(home: &Path, cache_dir: Option<&Path>, running: &Running) -> Vec<Item> {
     let mut items = scan_support(home, running);
     items.extend(scan_telegram_media(home, running));
+    items.extend(scan_container_caches(home));
     if let Some(dir) = cache_dir {
         items.extend(scan_system_caches(dir, running));
     }
     items.sort_by_key(|i| std::cmp::Reverse(i.size));
     items
+}
+
+/// The compiled-program cache inside the media-analysis services' containers.
+fn scan_container_caches(home: &Path) -> Vec<Item> {
+    let found: Vec<PathBuf> = CONTAINER_CACHES
+        .iter()
+        .map(|name| {
+            home.join("Library/Containers")
+                .join(name)
+                .join("Data/Library/Caches")
+                .join(name)
+        })
+        .filter(|p| p.is_dir() && !p.is_symlink() && !recently_touched(p))
+        .collect();
+    let sizes = fsx::sizes_for_paths(&found);
+    found
+        .into_iter()
+        .filter_map(|path| {
+            let size = sizes.get(&path).copied().unwrap_or(0);
+            (size >= MIN_SIZE).then(|| {
+                Item::new(Category::Debris, GROUP, path, size)
+                    .risk(Risk::Safe)
+                    .note("Media analysis programs compiled for this Mac, rebuilt by the system on next use")
+            })
+        })
+        .collect()
 }
 
 /// Compiler, shader and media-analysis caches in the per-user system cache folder.
@@ -775,5 +809,33 @@ mod tests {
         let running = Running::from_ps(&without_pids(ps, &[200, 201]));
         assert!(!running.app_is_open("Fake"));
         assert!(running.app_is_open("Real"));
+    }
+
+    #[test]
+    fn media_analysis_container_caches_are_listed_and_nothing_else_in_the_container() {
+        let home = Home::new();
+        let cache = home
+            .0
+            .join("Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches");
+        let ours = cache.join("com.apple.mediaanalysisd/bundle/prog");
+        let theirs = cache.join("com.apple.HomeKit/prog");
+        for f in [&ours, &theirs] {
+            fs::create_dir_all(f.parent().unwrap()).unwrap();
+            fs::write(f, vec![b'x'; BIG]).unwrap();
+        }
+        let when = SystemTime::now() - Duration::from_secs(3600);
+        for p in WalkDir::new(&cache)
+            .into_iter()
+            .flatten()
+            .map(|e| e.into_path())
+        {
+            if let Ok(f) = fs::File::open(&p) {
+                let _ = f.set_modified(when);
+            }
+        }
+        let items = scan_debris_with(&home.0, None, &Running::default());
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, cache.join("com.apple.mediaanalysisd"));
+        assert_eq!(items[0].risk, Risk::Safe);
     }
 }
