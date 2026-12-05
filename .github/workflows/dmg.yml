@@ -1,0 +1,120 @@
+name: Gerar DMG
+
+# Compila o motor (Rust) e o app (SwiftUI), roda os testes e produz o instalador.
+#  - tag vX.Y.Z  -> gera o DMG e cria um RASCUNHO de Release (você revisa e publica).
+#  - pull request que mexe no build -> só gera o DMG como artefato (não publica nada).
+#  - execução manual -> idem, como artefato.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/dmg.yml'
+      - '.github/release-notes.md'
+      - 'criar-dmg.sh'
+      - 'app/build-app.sh'
+      - 'app/build-dmg.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: dmg-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: Testes e DMG
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versão
+        id: versao
+        env:
+          TIPO_REF: ${{ github.ref_type }}
+          NOME_REF: ${{ github.ref_name }}
+        run: |
+          VERSAO=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          if [[ "$TIPO_REF" == "tag" && "$NOME_REF" != "v$VERSAO" ]]; then
+            echo "::error::A tag $NOME_REF não bate com a versão do Cargo.toml (v$VERSAO). Atualize o Cargo.toml e recrie a tag."
+            exit 1
+          fi
+          echo "Versão: $VERSAO"
+
+      - name: Ferramentas
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          rustc --version
+          cargo --version
+
+      - name: Testes do motor (Rust)
+        run: cargo test --release
+
+      - name: Gerar o DMG
+        run: ./criar-dmg.sh --sim --nao-abrir
+
+      - name: Testes do app (Swift)
+        working-directory: app
+        run: swift test
+
+      - name: Soma de verificação
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          cd dist
+          shasum -a 256 "CleanMac-${VERSAO}.dmg" > "CleanMac-${VERSAO}.dmg.sha256"
+          cat "CleanMac-${VERSAO}.dmg.sha256"
+
+      - name: Guardar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: CleanMac-dmg
+          path: |
+            dist/CleanMac-*.dmg
+            dist/CleanMac-*.dmg.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Guardar o registro da compilação (se falhou)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registro-da-compilacao
+          path: dist/compilacao.log
+          if-no-files-found: ignore
+
+  rascunho:
+    name: Rascunho de Release
+    needs: dmg
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: CleanMac-dmg
+          path: dist
+
+      - name: Criar o rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSAO="${TAG#v}"
+          SHA=$(cut -d' ' -f1 "dist/CleanMac-${VERSAO}.dmg.sha256")
+          COMMIT=$(git rev-parse --short HEAD)
+          sed -e "s/@VERSAO@/${VERSAO}/g" -e "s/@SHA@/${SHA}/g" -e "s/@COMMIT@/${COMMIT}/g" \
+            .github/release-notes.md > notas.md
+          gh release create "$TAG" \
+            "dist/CleanMac-${VERSAO}.dmg" "dist/CleanMac-${VERSAO}.dmg.sha256" \
+            --draft --verify-tag --title "CleanMac ${VERSAO}" --notes-file notas.md

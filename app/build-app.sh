@@ -4,9 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # O SwiftUI atual usa macros (@State) que só vêm no Xcode completo, não nas Command Line Tools.
-if [[ -d /Applications/Xcode.app ]]; then
+if [[ -z ${DEVELOPER_DIR:-} && -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
+
+# A versão do app é a do Cargo.toml (a mesma da tag de release).
+VERSAO=$(sed -n 's/^version *= *"\(.*\)"/\1/p' ../Cargo.toml | head -1)
 
 # Binário nativo: usado em desenvolvimento e nos testes (target/release/cmm).
 (cd .. && cargo build --release)
@@ -71,7 +74,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>${VERSAO:-0.0.0}</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
