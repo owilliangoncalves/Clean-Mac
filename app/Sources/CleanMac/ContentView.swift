@@ -28,6 +28,19 @@ enum AppSection: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Ícone em gravura da seção (app/icon/glyphs); reaproveita o de uma categoria quando o tema é o mesmo.
+    var glyph: String {
+        switch self {
+        case .overview: return "overview"
+        case .cleanup: return "broom"
+        case .review: return "spotlight"
+        case .apps: return "apps"
+        case .models: return "models"
+        case .maintenance: return "maintenance"
+        case .protection: return "quarantine"
+        }
+    }
+
     var summary: String {
         switch self {
         case .overview, .cleanup: return ""
@@ -63,7 +76,12 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(AppSection.allCases, selection: $section) { s in
-                Label(s.title, systemImage: s.symbol).tag(s)
+                Label {
+                    Text(s.title)
+                } icon: {
+                    GlyphTile(name: s.glyph, size: 22, fallbackSymbol: s.symbol)
+                }
+                .tag(s)
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
         } detail: {
@@ -91,7 +109,7 @@ struct ContentView: View {
             case .review:
                 CleanupFlowView(model: review, title: "Revise antes de apagar",
                                 subtitle: "Arquivos grandes, backups e idiomas. Nada é marcado por padrão.",
-                                symbol: AppSection.review.symbol) {
+                                symbol: AppSection.review.symbol, glyph: "spotlight") {
                     ReviewOptionsView(store: store)
                 }
             case .apps: AppsSectionView(apps: apps, leftovers: leftovers)
@@ -110,12 +128,13 @@ struct CleanupFlowView<Options: View>: View {
     let title: String
     let subtitle: String
     let symbol: String?
+    var glyph: String? = nil
     @ViewBuilder let options: () -> Options
 
     var body: some View {
         ZStack {
             switch model.phase {
-            case .idle: IdleView(model: model, title: title, subtitle: subtitle, symbol: symbol, options: options)
+            case .idle: IdleView(model: model, title: title, subtitle: subtitle, symbol: symbol, glyph: glyph, options: options)
             case .scanning: ScanProgressView(model: model)
             case .results: ResultsView(model: model)
             case .cleaning: BusyView(title: "Limpando…", subtitle: model.permanent ? "Apagando permanentemente." : "Movendo arquivos para a Lixeira.")

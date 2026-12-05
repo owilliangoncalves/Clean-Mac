@@ -158,3 +158,78 @@ final class ProgressAndSummaryTests: XCTestCase {
         XCTAssertLessThanOrEqual(d.free, d.total)
     }
 }
+
+final class MenuBarGlyphTests: XCTestCase {
+    func testGlyphIsATemplateImageOfMenuBarSize() {
+        let image = MenuBarGlyph.image()
+        XCTAssertTrue(image.isTemplate)               // o macOS pinta conforme a barra clara ou escura
+        XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
+    }
+
+    func testGlyphDrawsSomethingAndLeavesCornersClear() throws {
+        let px = 72
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        MenuBarGlyph.image().draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+        NSGraphicsContext.restoreGraphicsState()
+        var opaque = 0
+        for y in 0..<px { for x in 0..<px where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { opaque += 1 } }
+        XCTAssertGreaterThan(opaque, px * px / 12)    // há desenho de verdade
+        XCTAssertLessThan(opaque, px * px / 2)        // e sobra transparência ao redor
+        XCTAssertEqual(rep.colorAt(x: px - 1, y: 0)?.alphaComponent ?? 1, 0, accuracy: 0.01)   // canto vazio
+    }
+}
+
+final class GlyphTests: XCTestCase {
+    private typealias Cat = CleanMac.Category
+
+    func testEveryCategoryHasEngravedIcons() {
+        for cat in Cat.allCases {
+            XCTAssertTrue(Glyph.exists(cat.glyph), "falta o ícone da categoria \(cat.rawValue)")
+        }
+    }
+
+    func testEveryMaintenanceTaskHasAnIcon() {
+        // Os ids vêm do motor; esta é a lista fixa que o app conhece (MaintenanceInfo).
+        for id in ["dns", "spotlight", "periodic", "permissions", "purgeable", "ram", "weekly"] {
+            XCTAssertTrue(Glyph.exists(id), "falta o ícone da tarefa \(id)")
+        }
+    }
+
+    func testModelOriginsAndGeneralIconsExist() {
+        for origin in ModelOrigin.allCases { XCTAssertTrue(Glyph.exists(origin.glyph), "falta \(origin.glyph)") }
+        for name in ["broom", "apps", "models", "spotlight", "quarantine", "leftovers"] {
+            XCTAssertTrue(Glyph.exists(name), "falta o ícone \(name)")
+        }
+    }
+
+    func testEverySidebarSectionHasAnIcon() {
+        for section in AppSection.allCases {
+            XCTAssertTrue(Glyph.exists(section.glyph), "falta o ícone da seção \(section.rawValue)")
+        }
+    }
+
+    func testMissingIconIsReportedNotCrashed() {
+        XCTAssertFalse(Glyph.exists("nao-existe"))
+        XCTAssertNil(Glyph.image("nao-existe", points: 38, scale: 2))
+    }
+
+    func testPixelSizeCoversTheRequestedSize() {
+        XCTAssertEqual(Glyph.pixelSize(points: 24, scale: 2), 64)     // 48 px
+        XCTAssertEqual(Glyph.pixelSize(points: 38, scale: 2), 128)    // 76 px
+        XCTAssertEqual(Glyph.pixelSize(points: 38, scale: 3), 128)    // 114 px
+        XCTAssertEqual(Glyph.pixelSize(points: 104, scale: 2), 256)   // 208 px
+        XCTAssertEqual(Glyph.pixelSize(points: 400, scale: 2), 256)   // além do maior: usa o maior
+    }
+
+    func testMaintenanceInfoCoversEveryIconedTask() {
+        for id in ["dns", "spotlight", "periodic", "permissions", "purgeable", "ram", "weekly"] {
+            let task = try? CMM.decode(MaintenanceTask.self, from: Data(#"{"id":"\#(id)","description":"x","needs_root":true}"#.utf8))
+            XCTAssertNotNil(task)
+            XCTAssertNotEqual(MaintenanceInfo.of(task!).title, "x")
+        }
+    }
+}

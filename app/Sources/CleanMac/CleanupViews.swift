@@ -8,12 +8,15 @@ struct IdleView<Options: View>: View {
     let title: String
     let subtitle: String
     let symbol: String?
+    var glyph: String? = nil
     @ViewBuilder let options: () -> Options
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if let symbol {
+                if let glyph {
+                    GlyphTile(name: glyph, size: 104).padding(.top, 24)
+                } else if let symbol {
                     Image(systemName: symbol).font(.system(size: 54, weight: .light)).foregroundStyle(.secondary)
                         .padding(.top, 24)
                 } else {
@@ -150,7 +153,7 @@ struct ScanProgressView: View {
             VStack(spacing: 6) {
                 ForEach(model.categories) { cat in
                     HStack(spacing: 10) {
-                        Image(systemName: cat.symbol).frame(width: 20).foregroundStyle(cat.color)
+                        GlyphTile(name: cat.glyph, size: 24, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
                         Text(cat.title)
                         Spacer()
                         switch model.scanStatus[cat] {
@@ -269,10 +272,7 @@ struct CategoryCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Image(systemName: cat.symbol)
-                    .font(.title3).foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(cat.color.gradient, in: RoundedRectangle(cornerRadius: 9))
+                GlyphTile(name: cat.glyph, size: 38, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {

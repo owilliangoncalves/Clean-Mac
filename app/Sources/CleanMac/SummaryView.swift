@@ -29,14 +29,14 @@ struct SummaryView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                    StatCard(title: "Limpeza", symbol: AppSection.cleanup.symbol, color: .blue,
+                    StatCard(title: "Limpeza", glyph: "broom", symbol: AppSection.cleanup.symbol, color: .blue,
                              value: cleanupValue, caption: cleanupCaption) { go(.cleanup, false) }
-                    StatCard(title: "Aplicativos", symbol: AppSection.apps.symbol, color: .indigo,
+                    StatCard(title: "Aplicativos", glyph: "apps", symbol: AppSection.apps.symbol, color: .indigo,
                              value: apps.apps.isEmpty ? "—" : "\(apps.apps.count)",
                              caption: apps.apps.isEmpty ? "lendo…" : "\(unusedApps) sem uso há 6 meses · \(formatBytes(apps.apps.reduce(0) { $0 + $1.size }))") {
                         go(.apps, false)
                     }
-                    StatCard(title: "Modelos de IA", symbol: AppSection.models.symbol, color: .purple,
+                    StatCard(title: "Modelos de IA", glyph: "models", symbol: AppSection.models.symbol, color: .purple,
                              value: models.models.isEmpty ? "—" : formatBytes(models.totalSize),
                              caption: models.models.isEmpty ? "nenhum modelo local" : "\(models.models.count) modelos no disco") {
                         go(.models, false)
@@ -58,6 +58,7 @@ struct SummaryView: View {
 
 struct StatCard: View {
     let title: String
+    let glyph: String
     let symbol: String
     let color: Color
     let value: String
@@ -67,7 +68,10 @@ struct StatCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
-                Label(title, systemImage: symbol).font(.headline).foregroundStyle(color)
+                HStack(spacing: 10) {
+                    GlyphTile(name: glyph, size: 34, fallbackSymbol: symbol, fallbackColor: color)
+                    Text(title).font(.headline)
+                }
                 Text(value).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
                 Text(caption).font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
             }

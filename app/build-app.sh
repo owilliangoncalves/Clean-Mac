@@ -36,7 +36,22 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/CleanMac" "$APP/Contents/MacOS/CleanMac"
 cp "$CMM_BIN" "$APP/Contents/Resources/cmm"
-cp icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+
+# Ícone: o pacote .icon (Icon Composer) vira Assets.car, que o macOS recente usa sem a "placa
+# cinza" dos ícones antigos, mais um AppIcon.icns de reserva para versões anteriores.
+# (o actool resolve caminhos relativos a partir da pasta do .icon, então usa caminhos absolutos)
+ICON_OUT="$PWD/build/icon"
+rm -rf "$ICON_OUT" && mkdir -p "$ICON_OUT"
+xcrun actool "$PWD/icon/AppIcon.icon" --compile "$ICON_OUT" --output-format human-readable-text \
+  --notices --warnings --errors --output-partial-info-plist "$ICON_OUT/partial.plist" \
+  --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO \
+  --development-region en --target-device mac --minimum-deployment-target 14.0 \
+  --platform macosx > /dev/null
+cp "$ICON_OUT/Assets.car" "$ICON_OUT/AppIcon.icns" "$APP/Contents/Resources/"
+
+# Ícones internos em gravura (gerados por icon/make-glyphs.sh e versionados).
+mkdir -p "$APP/Contents/Resources/Glyphs"
+cp icon/glyphs/*.png "$APP/Contents/Resources/Glyphs/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -47,6 +62,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>com.local.cleanmac</string>
   <key>CFBundleExecutable</key><string>CleanMac</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
