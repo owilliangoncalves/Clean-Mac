@@ -1,8 +1,13 @@
 import SwiftUI
 
 enum Category: String, CaseIterable, Identifiable {
-    case cache, logs, ai, xcode, mail, downloads, trash, quarantine, broken
+    case cache, logs, ai, xcode, mail, downloads, trash, quarantine, broken, system
+    case large, backups, languages, binaries
     var id: String { rawValue }
+
+    /// Categorias da seção "Limpeza" (rotina) e da seção "Revisar" (exige decisão).
+    static let cleanup: [Category] = [.cache, .logs, .ai, .xcode, .mail, .downloads, .trash, .quarantine, .broken, .system]
+    static let review: [Category] = [.large, .backups, .languages, .binaries]
 
     var title: String {
         switch self {
@@ -15,6 +20,11 @@ enum Category: String, CaseIterable, Identifiable {
         case .trash: return "Lixeira"
         case .quarantine: return "Histórico de downloads"
         case .broken: return "Itens de login quebrados"
+        case .system: return "Caches e logs do sistema"
+        case .large: return "Arquivos grandes e antigos"
+        case .backups: return "Backups do iPhone e iPad"
+        case .languages: return "Idiomas não usados"
+        case .binaries: return "Apps com código duplicado"
         }
     }
 
@@ -25,10 +35,15 @@ enum Category: String, CaseIterable, Identifiable {
         case .ai: return "Caches de Claude, Codex, Cursor e similares."
         case .xcode: return "DerivedData, suporte a dispositivos e caches."
         case .mail: return "Anexos já baixados pelo app Mail."
-        case .downloads: return "Arquivos grandes parados há mais de 30 dias."
+        case .downloads: return "Arquivos grandes parados há tempo na pasta Downloads."
         case .trash: return "Esvazia a Lixeira. Esta ação é permanente."
         case .quarantine: return "Registro do Gatekeeper dos arquivos baixados."
         case .broken: return "Itens que apontam para programas inexistentes."
+        case .system: return "Arquivos da pasta /Library e de /var/log."
+        case .large: return "Arquivos enormes que você não abre há meses."
+        case .backups: return "O backup mais recente de cada aparelho é preservado."
+        case .languages: return "Altera apps assinados; eles podem precisar ser reinstalados."
+        case .binaries: return "Apps com versões Intel e Apple Silicon. Somente listagem."
         }
     }
 
@@ -43,6 +58,11 @@ enum Category: String, CaseIterable, Identifiable {
         case .trash: return "trash"
         case .quarantine: return "shield"
         case .broken: return "link.badge.plus"
+        case .system: return "gearshape"
+        case .large: return "externaldrive.badge.minus"
+        case .backups: return "iphone"
+        case .languages: return "globe"
+        case .binaries: return "cpu"
         }
     }
 
@@ -57,18 +77,33 @@ enum Category: String, CaseIterable, Identifiable {
         case .trash: return .red
         case .quarantine: return .green
         case .broken: return .pink
+        case .system: return .teal
+        case .large: return .brown
+        case .backups: return .mint
+        case .languages: return .yellow
+        case .binaries: return .gray
         }
     }
 
     /// Só categorias sem risco vêm marcadas; as demais exigem revisão.
     var selectedByDefault: Bool {
         switch self {
-        case .cache, .logs, .ai, .xcode, .quarantine: return true
+        case .cache, .logs, .ai, .xcode, .quarantine, .system: return true
         default: return false
         }
     }
 
-    var needsReview: Bool { !selectedByDefault }
+    /// O motor só lista; não há como remover (afinar o binário quebraria o app).
+    var listingOnly: Bool { self == .binaries }
+
+    enum Badge { case review, caution }
+
+    var badge: Badge? {
+        switch self {
+        case .languages, .binaries: return .caution
+        default: return selectedByDefault ? nil : .review
+        }
+    }
 }
 
 func formatBytes(_ n: Int64) -> String {

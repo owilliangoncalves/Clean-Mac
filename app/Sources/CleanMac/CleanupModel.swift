@@ -29,22 +29,102 @@ enum Phase {
     }
 }
 
+enum CheckState { case on, mixed, off }
+
 @MainActor
 final class CleanupModel: ObservableObject {
+    let categories: [Category]
+    let store: OptionsStore
+
     @Published var phase: Phase = .idle
     @Published var results: [CategoryResult] = []
-    @Published var selected: Set<Category> = []
+    @Published var selectedPaths: Set<String> = []
+    @Published var expanded: Set<Category> = []
+    @Published var confirming = false
+    @Published var permanent = false
     @Published var diskTotal: Int64 = 0
     @Published var diskFree: Int64 = 0
-    @Published var confirming = false
-    @Published var expanded: Set<Category> = []
 
-    var selectedSize: Int64 {
-        results.filter { selected.contains($0.category) }.reduce(0) { $0 + $1.size }
+    init(categories: [Category], store: OptionsStore) {
+        self.categories = categories
+        self.store = store
+        refreshDisk()
     }
-    var totalSize: Int64 { results.reduce(0) { $0 + $1.size } }
 
-    init() { refreshDisk() }
+    // MARK: Seleção
+
+    /// Itens que exigem administrador ou de categorias só de listagem não podem ser marcados.
+    func isSelectable(_ item: ScanItem, in category: Category) -> Bool {
+        !category.listingOnly && !item.needsRoot
+    }
+
+    private func selectable(_ result: CategoryResult) -> [ScanItem] {
+        result.items.filter { isSelectable($0, in: result.category) }
+    }
+
+    var allItems: [ScanItem] { results.flatMap(\.items) }
+
+    var selectedItems: [ScanItem] { allItems.filter { selectedPaths.contains($0.path) } }
+    var selectedSize: Int64 { selectedItems.reduce(0) { $0 + $1.size } }
+    var hasCaution: Bool { selectedItems.contains(where: \.isCaution) }
+    var includesTrash: Bool {
+        results.contains { $0.category == .trash && $0.items.contains { selectedPaths.contains($0.path) } }
+    }
+
+    /// Espaço que de fato dá para liberar agora.
+    var cleanableSize: Int64 {
+        results.reduce(0) { $0 + selectable($1).reduce(0) { $0 + $1.size } }
+    }
+    /// Espaço visível, mas bloqueado (administrador ou somente listagem).
+    var lockedSize: Int64 {
+        results.reduce(0) { $0 + $1.size } - cleanableSize
+    }
+
+    func state(of result: CategoryResult) -> CheckState {
+        let items = selectable(result)
+        let on = items.filter { selectedPaths.contains($0.path) }.count
+        if on == 0 { return .off }
+        return on == items.count ? .on : .mixed
+    }
+
+    func canSelect(_ result: CategoryResult) -> Bool { !selectable(result).isEmpty }
+
+    func toggle(_ result: CategoryResult) {
+        let paths = selectable(result).map(\.path)
+        if state(of: result) == .on {
+            selectedPaths.subtract(paths)
+        } else {
+            selectedPaths.formUnion(paths)
+        }
+    }
+
+    func toggle(_ item: ScanItem) {
+        if selectedPaths.contains(item.path) { selectedPaths.remove(item.path) } else { selectedPaths.insert(item.path) }
+    }
+
+    func toggleExpanded(_ cat: Category) {
+        if expanded.contains(cat) { expanded.remove(cat) } else { expanded.insert(cat) }
+    }
+
+    func applyDefaultSelection() {
+        selectedPaths = Set(results.filter { $0.category.selectedByDefault }.flatMap(selectable).map(\.path))
+    }
+
+    /// Junta os resultados por categoria. Um caminho achado por duas categorias
+    /// (ex.: Downloads e Arquivos grandes) fica só na primeira, na ordem de `categories`.
+    static func merge(_ found: [Category: [ScanItem]], order: [Category]) -> [CategoryResult] {
+        var seen = Set<String>()
+        var out: [CategoryResult] = []
+        for cat in order {
+            let items = (found[cat] ?? []).filter { seen.insert($0.path).inserted }
+            if !items.isEmpty {
+                out.append(CategoryResult(category: cat, items: items.sorted { $0.size > $1.size }))
+            }
+        }
+        return out.sorted { $0.size > $1.size }
+    }
+
+    // MARK: Fluxo
 
     func refreshDisk() {
         let url = URL(fileURLWithPath: NSHomeDirectory())
@@ -56,18 +136,18 @@ final class CleanupModel: ObservableObject {
 
     func scan() async {
         phase = .scanning
+        let args = store.options.args
         do {
-            var found: [CategoryResult] = []
+            var found: [Category: [ScanItem]] = [:]
             try await withThrowingTaskGroup(of: (Category, ScanOutput).self) { group in
-                for cat in Category.allCases {
-                    group.addTask { (cat, try await CMM.scan(cat.rawValue)) }
+                for cat in categories {
+                    group.addTask { (cat, try await CMM.scan(cat.rawValue, options: args)) }
                 }
-                for try await (cat, out) in group where !out.items.isEmpty {
-                    found.append(CategoryResult(category: cat, items: out.items.sorted { $0.size > $1.size }))
-                }
+                for try await (cat, out) in group { found[cat] = out.items }
             }
-            results = found.sorted { $0.size > $1.size }
-            selected = Set(results.map(\.category).filter(\.selectedByDefault))
+            results = Self.merge(found, order: categories)
+            expanded = []
+            applyDefaultSelection()
             phase = .results
         } catch {
             phase = .failed(error.localizedDescription)
@@ -75,11 +155,13 @@ final class CleanupModel: ObservableObject {
     }
 
     func clean() async {
-        let cats = results.map(\.category).filter { selected.contains($0) }
-        guard !cats.isEmpty else { return }
+        let picked = selectedItems
+        guard !picked.isEmpty else { return }
+        let cats = results.filter { r in r.items.contains { selectedPaths.contains($0.path) } }.map(\.category.rawValue)
         phase = .cleaning
         do {
-            let out = try await CMM.clean(cats.map(\.rawValue))
+            let out = try await CMM.clean(cats, only: picked.map(\.path), permanent: permanent,
+                                          force: hasCaution, options: store.options.args)
             refreshDisk()
             phase = .done(CleanSummary(freed: out.freed,
                                        failed: out.results.filter { !$0.ok },
@@ -91,16 +173,9 @@ final class CleanupModel: ObservableObject {
 
     func reset() {
         results = []
-        selected = []
+        selectedPaths = []
+        permanent = false
         refreshDisk()
         phase = .idle
-    }
-
-    func toggleExpanded(_ cat: Category) {
-        if expanded.contains(cat) { expanded.remove(cat) } else { expanded.insert(cat) }
-    }
-
-    func toggle(_ cat: Category) {
-        if selected.contains(cat) { selected.remove(cat) } else { selected.insert(cat) }
     }
 }
