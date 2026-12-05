@@ -30,6 +30,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>O CleanMac usa o Finder para enviar itens à Lixeira, assim você pode usar "Colocar de volta".</string>
 </dict></plist>
 PLIST
 
