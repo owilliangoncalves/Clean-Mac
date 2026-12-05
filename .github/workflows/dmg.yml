@@ -2,8 +2,8 @@ name: Gerar DMG
 
 # Compila o motor (Rust) e o app (SwiftUI), roda os testes e produz o instalador.
 #  - tag vX.Y.Z  -> gera o DMG e cria um RASCUNHO de Release (você revisa e publica).
-#  - pull request que mexe no build -> só gera o DMG como artefato (não publica nada).
-#  - execução manual -> idem, como artefato.
+#  - pull request que mexe no build -> gera o DMG, baixa o artefato e monta as notas, sem publicar nada.
+#  - execução manual -> idem.
 on:
   push:
     tags: ['v*']
@@ -14,6 +14,7 @@ on:
       - 'criar-dmg.sh'
       - 'app/build-app.sh'
       - 'app/build-dmg.sh'
+      - '.github/scripts/montar-notas.sh'
   workflow_dispatch:
 
 concurrency:
@@ -89,9 +90,30 @@ jobs:
           path: dist/compilacao.log
           if-no-files-found: ignore
 
+  # Roda em TODO evento (PR, tag, manual): baixa o artefato do DMG e monta as notas. Assim o caminho de
+  # download e a montagem das notas são testados antes de uma tag, e não só na hora de publicar.
+  notas:
+    name: Notas da Release (conferência)
+    needs: dmg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: CleanMac-dmg
+          path: dist
+
+      - name: Montar as notas
+        run: |
+          .github/scripts/montar-notas.sh notas.md
+          cat notas.md >> "$GITHUB_STEP_SUMMARY"
+
   rascunho:
     name: Rascunho de Release
-    needs: dmg
+    needs: [dmg, notas]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -111,10 +133,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           VERSAO="${TAG#v}"
-          SHA=$(cut -d' ' -f1 "dist/CleanMac-${VERSAO}.dmg.sha256")
-          COMMIT=$(git rev-parse --short HEAD)
-          sed -e "s/@VERSAO@/${VERSAO}/g" -e "s/@SHA@/${SHA}/g" -e "s/@COMMIT@/${COMMIT}/g" \
-            .github/release-notes.md > notas.md
+          .github/scripts/montar-notas.sh notas.md
           gh release create "$TAG" \
             "dist/CleanMac-${VERSAO}.dmg" "dist/CleanMac-${VERSAO}.dmg.sha256" \
             --draft --verify-tag --title "CleanMac ${VERSAO}" --notes-file notas.md
