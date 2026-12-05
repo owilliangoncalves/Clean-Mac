@@ -182,4 +182,17 @@ enum CMM {
     static func uninstall(_ app: String, only: [String], quit: Bool, permanent: Bool) async throws -> UninstallOutput {
         try await run(uninstallArgs(app, only: only, quit: quit, permanent: permanent), as: UninstallOutput.self)
     }
+
+    static func models() async throws -> ScanOutput {
+        try await run(["models"], as: ScanOutput.self)
+    }
+
+    /// `path` é o caminho que o próprio `cmm models` listou; o motor prefere a correspondência exata.
+    static func removeModelArgs(_ path: String, permanent: Bool) -> [String] {
+        ["models", "remove", path, "--yes"] + (permanent ? ["--permanent"] : [])
+    }
+
+    static func removeModel(_ path: String, permanent: Bool) async throws -> [CleanOutput.Entry] {
+        try await run(removeModelArgs(path, permanent: permanent), as: [CleanOutput.Entry].self)
+    }
 }
