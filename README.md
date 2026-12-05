@@ -52,6 +52,10 @@ Notes for distribution:
 - The icon is an Icon Composer package, `app/icon/AppIcon.icon` (flat blue fill + an engraved
   broom layer drawn by `app/icon/make-icon.sh`). `build-app.sh` compiles it with `actool`; recent
   macOS needs this format, otherwise it shrinks the icon onto a gray plate.
+- The in-app icons (`app/icon/glyphs`, 90 PNGs) are **generated, not versioned**:
+  `build-app.sh` runs `app/icon/make-glyphs.sh` when they are missing or the generator
+  (`app/icon/tool`) changed. Run `./app/icon/make-glyphs.sh` before `swift test` on a fresh clone
+  (without them the icon tests are skipped and the app falls back to system symbols).
 
 ## Quick start
 

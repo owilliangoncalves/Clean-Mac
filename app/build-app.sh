@@ -49,9 +49,16 @@ xcrun actool "$PWD/icon/AppIcon.icon" --compile "$ICON_OUT" --output-format huma
   --platform macosx > /dev/null
 cp "$ICON_OUT/Assets.car" "$ICON_OUT/AppIcon.icns" "$APP/Contents/Resources/"
 
-# Ícones internos em gravura (gerados por icon/make-glyphs.sh e versionados).
+# Ícones internos em gravura: gerados, não versionados. Regera só se faltarem ou se o
+# gerador (icon/tool) mudou desde a última vez.
+GLYPHS=icon/glyphs
+if [[ ! -f "$GLYPHS/.gerado" ]] || [[ -n "$(find icon/tool -name '*.swift' -newer "$GLYPHS/.gerado")" ]]; then
+  # (o make-glyphs.sh entra na própria pasta, então recebe um caminho absoluto)
+  ./icon/make-glyphs.sh "$PWD/$GLYPHS" > /dev/null
+  touch "$GLYPHS/.gerado"
+fi
 mkdir -p "$APP/Contents/Resources/Glyphs"
-cp icon/glyphs/*.png "$APP/Contents/Resources/Glyphs/"
+cp "$GLYPHS"/*-[0-9]*.png "$APP/Contents/Resources/Glyphs/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

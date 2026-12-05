@@ -186,27 +186,36 @@ final class MenuBarGlyphTests: XCTestCase {
 final class GlyphTests: XCTestCase {
     private typealias Cat = CleanMac.Category
 
-    func testEveryCategoryHasEngravedIcons() {
+    /// Os ícones são gerados, não versionados: sem a pasta, não há o que conferir.
+    private func requireGlyphs() throws {
+        try XCTSkipIf(Glyph.directory == nil, "Gere os ícones antes: app/icon/make-glyphs.sh (o build-app.sh já faz isso)")
+    }
+
+    func testEveryCategoryHasEngravedIcons() throws {
+        try requireGlyphs()
         for cat in Cat.allCases {
             XCTAssertTrue(Glyph.exists(cat.glyph), "falta o ícone da categoria \(cat.rawValue)")
         }
     }
 
-    func testEveryMaintenanceTaskHasAnIcon() {
+    func testEveryMaintenanceTaskHasAnIcon() throws {
+        try requireGlyphs()
         // Os ids vêm do motor; esta é a lista fixa que o app conhece (MaintenanceInfo).
         for id in ["dns", "spotlight", "periodic", "permissions", "purgeable", "ram", "weekly"] {
             XCTAssertTrue(Glyph.exists(id), "falta o ícone da tarefa \(id)")
         }
     }
 
-    func testModelOriginsAndGeneralIconsExist() {
+    func testModelOriginsAndGeneralIconsExist() throws {
+        try requireGlyphs()
         for origin in ModelOrigin.allCases { XCTAssertTrue(Glyph.exists(origin.glyph), "falta \(origin.glyph)") }
         for name in ["broom", "apps", "models", "spotlight", "quarantine", "leftovers"] {
             XCTAssertTrue(Glyph.exists(name), "falta o ícone \(name)")
         }
     }
 
-    func testEverySidebarSectionHasAnIcon() {
+    func testEverySidebarSectionHasAnIcon() throws {
+        try requireGlyphs()
         for section in AppSection.allCases {
             XCTAssertTrue(Glyph.exists(section.glyph), "falta o ícone da seção \(section.rawValue)")
         }
