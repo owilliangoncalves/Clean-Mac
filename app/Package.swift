@@ -5,6 +5,7 @@ let package = Package(
     name: "CleanMac",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "CleanMac", path: "Sources/CleanMac")
+        .executableTarget(name: "CleanMac", path: "Sources/CleanMac"),
+        .testTarget(name: "CleanMacTests", dependencies: ["CleanMac"], path: "Tests/CleanMacTests"),
     ]
 )
