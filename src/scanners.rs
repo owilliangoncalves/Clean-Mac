@@ -522,7 +522,7 @@ fn scan_mail() -> Vec<Item> {
 
 fn scan_trash() -> Vec<Item> {
     let home = fsx::home();
-    let uid = unsafe { libc::getuid() }.to_string();
+    let uid = fsx::real_uid().to_string();
     let mut out = Vec::new();
 
     let local = home.join(".Trash");
