@@ -42,6 +42,8 @@ struct ContentView: View {
     @StateObject private var store: OptionsStore
     @StateObject private var cleanup: CleanupModel
     @StateObject private var review: CleanupModel
+    @StateObject private var leftovers: CleanupModel
+    @StateObject private var apps = AppsModel()
     @State private var section: AppSection? = .cleanup
 
     init() {
@@ -49,6 +51,7 @@ struct ContentView: View {
         _store = StateObject(wrappedValue: store)
         _cleanup = StateObject(wrappedValue: CleanupModel(categories: Category.cleanup, store: store))
         _review = StateObject(wrappedValue: CleanupModel(categories: Category.review, store: store))
+        _leftovers = StateObject(wrappedValue: CleanupModel(categories: Category.apps, store: store))
     }
 
     var body: some View {
@@ -70,6 +73,7 @@ struct ContentView: View {
                                 symbol: AppSection.review.symbol) {
                     ReviewOptionsView(store: store)
                 }
+            case .apps: AppsSectionView(apps: apps, leftovers: leftovers)
             case let s: ComingSoonView(section: s)
             }
         }

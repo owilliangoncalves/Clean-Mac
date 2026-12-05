@@ -470,21 +470,58 @@ pub fn scan_leftovers() -> (Vec<Item>, Vec<String>) {
     (items, warnings)
 }
 
-pub fn quit_app(meta: &AppMeta) -> bool {
+/// `lsappinfo` prints a line for a running app and nothing otherwise. Unlike an
+/// AppleScript `tell application`, it never launches the app.
+fn is_running(meta: &AppMeta) -> bool {
     if let Some(bundle) = &meta.bundle_id {
-        let escaped = bundle.replace('\\', "\\\\").replace('"', "\\\"");
-        let status = Command::new("osascript")
-            .args(["-e", &format!("tell application id \"{escaped}\" to quit")])
-            .status();
-        if let Ok(s) = status {
-            if s.success() {
-                return true;
+        if let Ok(out) = Command::new("lsappinfo")
+            .args(["find", &format!("bundleid={bundle}")])
+            .output()
+        {
+            if out.status.success() {
+                return !String::from_utf8_lossy(&out.stdout).trim().is_empty();
             }
         }
     }
-    if let Some(exe) = &meta.executable {
-        let status = Command::new("pkill").args(["-x", exe]).status();
-        return status.map(|s| s.success()).unwrap_or(false);
+    meta.executable
+        .as_deref()
+        .map(|exe| {
+            Command::new("pgrep")
+                .args(["-x", exe])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
+}
+
+/// Returns true when the app is not running afterwards. A closed app is left
+/// alone: asking it to quit would launch it and recreate its caches.
+pub fn quit_app(meta: &AppMeta) -> bool {
+    if !is_running(meta) {
+        return true;
+    }
+    let mut asked = false;
+    if let Some(bundle) = &meta.bundle_id {
+        let escaped = bundle.replace('\\', "\\\\").replace('"', "\\\"");
+        asked = Command::new("osascript")
+            .args(["-e", &format!("tell application id \"{escaped}\" to quit")])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+    }
+    if !asked {
+        if let Some(exe) = &meta.executable {
+            let _ = Command::new("pkill").args(["-x", exe]).status();
+        }
+    }
+    // Wait for the process to really exit (up to 5s) so it cannot rewrite
+    // its caches after they were removed.
+    for _ in 0..25 {
+        if !is_running(meta) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
     }
     false
 }
