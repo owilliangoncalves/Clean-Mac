@@ -44,11 +44,13 @@ struct IdleView<Options: View>: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
 
-                DisclosureGroup("Opções de análise") {
-                    options().padding(.top, 8)
+                if Options.self != EmptyView.self {
+                    DisclosureGroup("Opções de análise") {
+                        options().padding(.top, 8)
+                    }
+                    .frame(maxWidth: 440)
+                    .padding(.bottom, 24)
                 }
-                .frame(maxWidth: 440)
-                .padding(.bottom, 24)
             }
             .padding(.horizontal, 32)
             .frame(maxWidth: .infinity)

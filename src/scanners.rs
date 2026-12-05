@@ -84,7 +84,12 @@ pub fn scan_categories(categories: &[Category], opts: &ScanOptions) -> Result<Sc
                 warnings.append(&mut warn);
             }
             Category::Binaries => items.extend(scan_binaries()),
-            Category::Apps | Category::Leftovers | Category::Protection => {}
+            Category::Leftovers => {
+                let (mut got, mut warn) = crate::uninstall::scan_leftovers();
+                items.append(&mut got);
+                warnings.append(&mut warn);
+            }
+            Category::Apps | Category::Protection => {}
         }
     }
     Ok(ScanOutput { items, warnings })
