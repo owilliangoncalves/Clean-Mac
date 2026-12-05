@@ -6,7 +6,9 @@ struct ScanItem: Decodable, Identifiable {
     let size: Int64
     let risk: String
     let needsRoot: Bool
+    let note: String?
     var id: String { path }
+    var isCaution: Bool { risk == "caution" }
 }
 
 struct ScanOutput: Decodable {
@@ -102,12 +104,18 @@ enum CMM {
         return try dec.decode(T.self, from: data)
     }
 
-    static func scan(_ cat: String) async throws -> ScanOutput {
-        try await run(["scan", cat], as: ScanOutput.self)
+    static func scan(_ cat: String, options: [String] = []) async throws -> ScanOutput {
+        try await run(["scan", cat] + options, as: ScanOutput.self)
     }
 
-    static func clean(_ cats: [String]) async throws -> CleanOutput {
-        try await run(["clean"] + cats + ["--yes"], as: CleanOutput.self)
+    /// Limpa só os caminhos em `only`, que o motor confere de novo contra a análise.
+    static func clean(_ cats: [String], only: [String], permanent: Bool = false, force: Bool = false,
+                      options: [String] = []) async throws -> CleanOutput {
+        var args = ["clean"] + cats + ["--yes"] + options
+        if permanent { args.append("--permanent") }
+        if force { args.append("--force") }
+        for path in only { args += ["--only", path] }
+        return try await run(args, as: CleanOutput.self)
     }
 
     static func maintenanceTasks() async throws -> [MaintenanceTask] {
