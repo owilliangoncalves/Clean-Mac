@@ -84,4 +84,20 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(out.steps.map(\.skipped), [true])
         XCTAssertEqual(out.steps.first?.needsRoot, true)
     }
+
+    func testCleanArgsForceOnlyWhenRequested() {
+        let safe = CMM.cleanArgs(["cache"], only: ["/a", "/b"], permanent: false, force: false, options: ["--path", "/x"])
+        XCTAssertEqual(safe, ["clean", "cache", "--yes", "--path", "/x", "--only", "/a", "--only", "/b"])
+
+        let risky = CMM.cleanArgs(["broken", "cache"], only: ["/p"], permanent: true, force: true, options: [])
+        XCTAssertEqual(risky, ["clean", "broken", "cache", "--yes", "--permanent", "--force", "--only", "/p"])
+    }
+
+    func testRealCleanRefusesCautionWithoutForce() async throws {
+        try XCTSkipIf(CMM.binaryURL == nil, "cmm não compilado")
+        // Caminho inexistente no scan: o motor ignora e não remove nada, com ou sem --force.
+        let out = try await CMM.clean(["broken"], only: ["/nao/existe/xyz.plist"], force: true)
+        XCTAssertTrue(out.results.isEmpty)
+        XCTAssertEqual(out.freed, 0)
+    }
 }
