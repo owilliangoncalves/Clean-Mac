@@ -89,6 +89,7 @@ pub fn scan_categories(categories: &[Category], opts: &ScanOptions) -> Result<Sc
                 items.append(&mut got);
                 warnings.append(&mut warn);
             }
+            Category::Debris => items.extend(crate::debris::scan_debris(&fsx::home())),
             Category::Apps | Category::Protection => {}
         }
     }

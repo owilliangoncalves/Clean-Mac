@@ -21,6 +21,7 @@ pub enum Category {
     Binaries,
     Apps,
     Leftovers,
+    Debris,
     Protection,
 }
 
@@ -31,6 +32,7 @@ impl Category {
             Category::Logs,
             Category::Xcode,
             Category::Ai,
+            Category::Debris,
             Category::Mail,
             Category::Trash,
             Category::Downloads,
@@ -47,6 +49,7 @@ impl Category {
             Category::Xcode,
             Category::Backups,
             Category::Ai,
+            Category::Debris,
             Category::Models,
             Category::Mail,
             Category::Trash,
@@ -89,6 +92,7 @@ impl Category {
                         Category::Cache,
                         Category::Logs,
                         Category::Xcode,
+                        Category::Debris,
                         Category::Backups,
                         Category::Quarantine,
                         Category::Broken,
@@ -113,9 +117,10 @@ impl Category {
                 "binary" | "binaries" | "universal" => add(Category::Binaries),
                 "apps" | "applications" => add(Category::Apps),
                 "leftover" | "leftovers" => add(Category::Leftovers),
+                "debris" | "detritos" => add(Category::Debris),
                 "protect" | "protection" | "malware" => add(Category::Protection),
                 other => anyhow::bail!(
-                    "unknown category '{other}'. Try: junk, cache, logs, system, xcode, backups, ai, models, mail, trash, downloads, large, quarantine, broken, languages, binaries"
+                    "unknown category '{other}'. Try: junk, cache, logs, system, xcode, backups, ai, debris, models, mail, trash, downloads, large, quarantine, broken, languages, binaries"
                 ),
             }
         }
@@ -141,6 +146,7 @@ impl Category {
             Category::Binaries => "Universal Binaries",
             Category::Apps => "Applications",
             Category::Leftovers => "App Leftovers",
+            Category::Debris => "App Debris",
             Category::Protection => "Protection",
         }
     }

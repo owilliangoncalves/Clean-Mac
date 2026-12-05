@@ -1,4 +1,5 @@
 mod clean;
+mod debris;
 mod fsx;
 mod maintenance;
 mod model;
