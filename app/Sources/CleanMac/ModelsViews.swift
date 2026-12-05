@@ -36,7 +36,7 @@ struct ModelsView: View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
                 Text(formatBytes(model.totalSize)).font(.plate(40)).foregroundStyle(Theme.ink)
-                Text("\(model.models.count) modelos no disco").foregroundStyle(.secondary)
+                Text("\(model.models.count) modelos no disco").foregroundStyle(Theme.muted)
             }
             .padding(.top, 24).padding(.bottom, 12)
 
@@ -55,14 +55,14 @@ struct ModelsView: View {
                             }
                             Spacer()
                             Text(formatBytes(model.models(of: origin).reduce(0) { $0 + $1.size }))
-                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
                         }
                     }
                 }
             }
             .listStyle(.inset).scrollContentBackground(.hidden).background(Theme.ground)
 
-            Divider()
+            Rule()
             HStack {
                 Button("Atualizar") { Task { await model.load() } }.buttonStyle(.quiet)
                 Spacer()
@@ -97,11 +97,11 @@ struct ModelsView: View {
             }
             .help(m.item.note ?? m.id)
             Spacer()
-            Text(formatBytes(m.size)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            Text(formatBytes(m.size)).font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: m.id)])
             } label: { Image(systemName: "magnifyingglass") }
-            .buttonStyle(.plain).foregroundStyle(.secondary).help("Mostrar no Finder")
+            .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Mostrar no Finder")
         }
         .padding(.vertical, 2)
     }
@@ -116,7 +116,7 @@ struct ModelsView: View {
                 Button { model.lastResult = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
             }
             ForEach(r.failures) { f in
-                Text("\(f.name): \(f.message)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text("\(f.name): \(f.message)").font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
             }
         }
         .padding(12)

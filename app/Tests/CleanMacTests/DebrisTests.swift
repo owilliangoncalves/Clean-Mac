@@ -57,3 +57,16 @@ final class DebrisTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: trash.path), ["Cache"])
     }
 }
+
+final class ProtectionCopyTests: XCTestCase {
+    func testEngineWarningsAreShownInPortuguese() {
+        let engine = [
+            "This is a heuristic check, not a malware scanner. It looks for known adware names.",
+            "No heuristic findings. This does not prove the Mac is malware-free.",
+        ]
+        let shown = engine.map(ProtectionModel.portuguese)
+        XCTAssertTrue(shown[0].hasPrefix("Esta é uma verificação heurística"))
+        XCTAssertTrue(shown[1].hasPrefix("Nenhum achado"))
+        XCTAssertEqual(ProtectionModel.portuguese("algo novo"), "algo novo")   // o que não conhece passa direto
+    }
+}

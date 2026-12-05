@@ -43,7 +43,7 @@ struct ProtectionView: View {
                     Text("\(model.findings.count) \(model.findings.count == 1 ? "achado" : "achados")")
                         .font(.plate(40)).foregroundStyle(Theme.ink)
                     Text("\(model.count("high")) alta · \(model.count("medium")) média · \(model.count("low")) baixa")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 if let at = model.checkedAt { Text("Verificado \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.tertiary) }
             }
@@ -53,17 +53,17 @@ struct ProtectionView: View {
                 VStack(spacing: 10) {
                     ForEach(model.findings) { f in FindingCard(finding: f) { uninstalling = UninstallTarget(id: f.path) } }
                     ForEach(model.warnings, id: \.self) {
-                        Label($0, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                        Label($0, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 12)
             }
-            Divider()
+            Rule()
             HStack {
                 Toggle("Verificação profunda", isOn: $model.deep).toggleStyle(.checkbox)
                 Spacer()
-                Button("Verificar de novo") { Task { await model.scan() } }.controlSize(.large)
+                Button("Analisar de novo") { Task { await model.scan() } }.buttonStyle(.quiet)
             }
             .padding(16)
         }
@@ -99,7 +99,7 @@ struct FindingCard: View {
             }
             Text((finding.path as NSString).abbreviatingWithTildeInPath).font(.callout)
                 .lineLimit(1).truncationMode(.middle).help(finding.path)
-            Text(finding.note).font(.callout).foregroundStyle(.secondary)
+            Text(finding.note).font(.callout).foregroundStyle(Theme.muted)
             HStack {
                 Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: finding.path)]) }
                 if finding.path.hasSuffix(".app") { Button("Desinstalar…", action: uninstall) }

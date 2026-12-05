@@ -32,8 +32,8 @@ struct MenuBarContent: View {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .buttonStyle(.borderedProminent)
-            Button("Sair") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
+            .buttonStyle(.primary)
+            Button("Sair") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .frame(width: 190)

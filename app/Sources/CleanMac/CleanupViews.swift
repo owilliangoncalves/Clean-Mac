@@ -59,13 +59,13 @@ struct DiskRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(.quaternary, lineWidth: size / 15)
+            Circle().stroke(Theme.rule, lineWidth: size / 15)
             Circle().trim(from: 0, to: used)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: size / 15, lineCap: .round))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: size / 15, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 2) {
                 Text(formatBytes(free)).font(.system(size: size / 7, weight: .semibold, design: .rounded))
-                Text("livres de \(formatBytes(total))").font(.callout).foregroundStyle(.secondary)
+                Text("livres de \(formatBytes(total))").font(.callout).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: size, height: size)
@@ -109,7 +109,7 @@ struct ReviewOptionsView: View {
                 HStack {
                     Text(store.options.largePath.isEmpty ? "Pasta pessoal"
                          : (store.options.largePath as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.muted)
                     Button("Escolher…") { choosingFolder = true }
                     if !store.options.largePath.isEmpty {
                         Button("Limpar") { store.options.largePath = "" }
@@ -396,7 +396,7 @@ struct DoneView: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text((f.path as NSString).abbreviatingWithTildeInPath)
                                         .lineLimit(1).truncationMode(.middle)
-                                    Text(f.error ?? "Erro desconhecido").foregroundStyle(.secondary)
+                                    Text(f.error ?? "Erro desconhecido").foregroundStyle(Theme.muted)
                                 }
                                 .font(.caption)
                             }

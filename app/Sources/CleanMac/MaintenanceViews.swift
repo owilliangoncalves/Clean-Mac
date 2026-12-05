@@ -84,17 +84,17 @@ struct TaskCard: View {
         case .idle, .running:
             EmptyView()
         case .failed(let message):
-            Divider().padding(.horizontal, 12)
+            Rule().padding(.horizontal, 12)
             Label(message, systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(Theme.red).padding(12)
         case .done(let outcome):
-            Divider().padding(.horizontal, 12)
+            Rule().padding(.horizontal, 12)
             VStack(alignment: .leading, spacing: 6) {
                 Button { withAnimation { showSteps.toggle() } } label: {
                     HStack {
                         Label(outcome.ok ? "Concluído" : "Terminou com problemas",
                               systemImage: outcome.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(outcome.ok ? Theme.accent : Theme.amber)
-                        Image(systemName: "chevron.right").rotationEffect(.degrees(showSteps ? 90 : 0)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").rotationEffect(.degrees(showSteps ? 90 : 0)).foregroundStyle(Theme.muted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -102,15 +102,15 @@ struct TaskCard: View {
                     ForEach(outcome.steps) { step in
                         VStack(alignment: .leading, spacing: 1) {
                             Label(step.command, systemImage: step.ok ? "checkmark" : "xmark")
-                                .font(.caption.monospaced()).foregroundStyle(step.ok ? Color.secondary : Color.red)
+                                .font(.caption.monospaced()).foregroundStyle(step.ok ? Theme.muted : Theme.red)
                             if let error = step.error {
-                                Text(error).font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
+                                Text(error).font(.caption).foregroundStyle(Theme.muted).padding(.leading, 20)
                             }
                         }
                     }
                     if let snapshots = outcome.snapshots, !snapshots.isEmpty {
                         Text("Snapshots antes da limpeza:").font(.caption.weight(.medium)).padding(.top, 4)
-                        ForEach(snapshots, id: \.self) { Text($0).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                        ForEach(snapshots, id: \.self) { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
                     }
                 }
             }
