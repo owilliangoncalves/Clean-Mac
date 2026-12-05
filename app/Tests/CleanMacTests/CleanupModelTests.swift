@@ -61,6 +61,17 @@ final class CleanupModelTests: XCTestCase {
         XCTAssertFalse(m.hasCaution)
     }
 
+    func testDebrisReviewItemsAreListedButNotPreselected() throws {
+        let debris = CategoryResult(category: .debris, items: [
+            try item("/d/cache", 10), try item("/d/telegram", 400, risk: "review"),
+        ])
+        let m = model(Cat.cleanup, results: [debris])
+        m.applyDefaultSelection()
+        XCTAssertEqual(m.selectedPaths, ["/d/cache"])      // a mídia do Telegram é escolha do usuário
+        m.toggle(debris.items[1])
+        XCTAssertEqual(m.selectedPaths, ["/d/cache", "/d/telegram"])
+    }
+
     func testAdminItemsAreSelectableButNeverPreselected() throws {
         let sys = CategoryResult(category: .system, items: [try item("/Library/Logs/x", 40, root: true)])
         let cache = CategoryResult(category: .cache, items: [try item("/c1", 10)])
@@ -74,6 +85,19 @@ final class CleanupModelTests: XCTestCase {
         XCTAssertTrue(m.hasAdmin)
         XCTAssertTrue(m.includesSystem)
         XCTAssertEqual(m.selectedSize, 50)
+    }
+
+    func testBinariesOnlyTheThinnableOnesAreSelectable() throws {
+        let ok = try item("/Applications/Free.app/Contents/MacOS/Free", 300, risk: "review")
+        let store = try item("/Applications/Store.app/Contents/MacOS/Store", 700, risk: "caution")
+        let bins = CategoryResult(category: .binaries, items: [ok, store])
+        let m = model(Cat.review, results: [bins])
+        XCTAssertTrue(m.canSelect(bins))
+        m.toggle(bins)                                       // marcar a categoria não pega o que é só listagem
+        XCTAssertEqual(m.selectedPaths, [ok.path])
+        XCTAssertEqual(m.selectedSize, 300)
+        XCTAssertFalse(m.isSelectable(store, in: .binaries)) // a caixa do item fica desabilitada
+        XCTAssertTrue(m.isSelectable(ok, in: .binaries))
     }
 
     func testListingOnlyCannotBeSelected() throws {
