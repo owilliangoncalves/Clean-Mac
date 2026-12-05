@@ -204,9 +204,14 @@ fn scan_system() -> (Vec<Item>, Vec<String>) {
         true,
     );
     for item in &mut items {
-        if fsx::write_permission_warning(&item.path).is_some() {
-            item.note = "requires administrator rights".to_string();
-        }
+        // Root-owned and regenerable: a copy in the user's Trash would only need a
+        // password to empty and would not free the space.
+        item.permanent_only = true;
+        item.note = if fsx::write_permission_warning(&item.path).is_some() {
+            "requires administrator rights; removed permanently".to_string()
+        } else {
+            "removed permanently".to_string()
+        };
     }
     if !items.is_empty() && !util::is_root() {
         warnings.push(
