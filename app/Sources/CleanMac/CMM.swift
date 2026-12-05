@@ -108,14 +108,19 @@ enum CMM {
         try await run(["scan", cat] + options, as: ScanOutput.self)
     }
 
-    /// Limpa só os caminhos em `only`, que o motor confere de novo contra a análise.
-    static func clean(_ cats: [String], only: [String], permanent: Bool = false, force: Bool = false,
-                      options: [String] = []) async throws -> CleanOutput {
+    static func cleanArgs(_ cats: [String], only: [String], permanent: Bool, force: Bool, options: [String]) -> [String] {
         var args = ["clean"] + cats + ["--yes"] + options
         if permanent { args.append("--permanent") }
         if force { args.append("--force") }
         for path in only { args += ["--only", path] }
-        return try await run(args, as: CleanOutput.self)
+        return args
+    }
+
+    /// Limpa só os caminhos em `only`, que o motor confere de novo contra a análise.
+    static func clean(_ cats: [String], only: [String], permanent: Bool = false, force: Bool = false,
+                      options: [String] = []) async throws -> CleanOutput {
+        try await run(cleanArgs(cats, only: only, permanent: permanent, force: force, options: options),
+                      as: CleanOutput.self)
     }
 
     static func maintenanceTasks() async throws -> [MaintenanceTask] {
