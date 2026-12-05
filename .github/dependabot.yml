@@ -1,6 +1,7 @@
 version: 2
 updates:
-  # Rust crates of the engine.
+  # Rust crates of the engine. Minor and patch updates arrive together in one pull request;
+  # a major version gets its own pull request, so it is reviewed on its own.
   - package-ecosystem: cargo
     directory: /
     schedule:
@@ -8,8 +9,13 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - dependencies
+    groups:
+      rust-dependencies:
+        update-types:
+          - minor
+          - patch
 
-  # Actions used by the workflows.
+  # Actions used by the workflows: every update in one pull request per week.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -17,3 +23,7 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - dependencies
+    groups:
+      github-actions:
+        patterns:
+          - "*"
