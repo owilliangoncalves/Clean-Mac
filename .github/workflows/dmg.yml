@@ -72,7 +72,7 @@ jobs:
           cat "CleanMac-${VERSAO}.dmg.sha256"
 
       - name: Guardar o instalador
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: CleanMac-dmg
           path: |
@@ -83,7 +83,7 @@ jobs:
 
       - name: Guardar o registro da compilação (se falhou)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: registro-da-compilacao
           path: dist/compilacao.log
