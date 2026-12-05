@@ -11,8 +11,10 @@ struct CleanMacApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 880, height: 600)
 
-        MenuBarExtra("CleanMac", systemImage: "sparkles") {
+        MenuBarExtra {
             MenuBarContent(disk: disk)
+        } label: {
+            Image(nsImage: MenuBarGlyph.image())
         }
         .menuBarExtraStyle(.window)
     }
