@@ -61,19 +61,28 @@ final class CleanupModelTests: XCTestCase {
         XCTAssertFalse(m.hasCaution)
     }
 
-    func testRootItemsAndListingOnlyCannotBeSelected() throws {
+    func testAdminItemsAreSelectableButNeverPreselected() throws {
         let sys = CategoryResult(category: .system, items: [try item("/Library/Logs/x", 40, root: true)])
-        let bins = CategoryResult(category: .binaries, items: [try item("/Applications/A.app/Contents/MacOS/A", 700, risk: "caution")])
-        let m = model(Cat.cleanup + Cat.review, results: [sys, bins])
+        let cache = CategoryResult(category: .cache, items: [try item("/c1", 10)])
+        let m = model(Cat.cleanup, results: [sys, cache])
         m.applyDefaultSelection()
-        XCTAssertTrue(m.selectedPaths.isEmpty)
-        XCTAssertFalse(m.canSelect(sys))
-        XCTAssertFalse(m.canSelect(bins))
+        XCTAssertEqual(m.selectedPaths, ["/c1"])          // system é "seguro", mas pede senha: fica de fora
+        XCTAssertTrue(m.canSelect(sys))
+        XCTAssertFalse(m.hasAdmin)
         m.toggle(sys)
+        XCTAssertTrue(m.selectedPaths.contains("/Library/Logs/x"))
+        XCTAssertTrue(m.hasAdmin)
+        XCTAssertTrue(m.includesSystem)
+        XCTAssertEqual(m.selectedSize, 50)
+    }
+
+    func testListingOnlyCannotBeSelected() throws {
+        let bins = CategoryResult(category: .binaries, items: [try item("/Applications/A.app/Contents/MacOS/A", 700, risk: "caution")])
+        let m = model(Cat.review, results: [bins])
+        XCTAssertFalse(m.canSelect(bins))
         m.toggle(bins)
-        XCTAssertTrue(m.selectedPaths.isEmpty)
         XCTAssertEqual(m.cleanableSize, 0)
-        XCTAssertEqual(m.lockedSize, 740)
+        XCTAssertEqual(m.lockedSize, 700)
     }
 
     func testCategoryCheckStates() throws {
@@ -94,5 +103,29 @@ final class CleanupModelTests: XCTestCase {
         XCTAssertFalse(m.hasCaution)
         m.toggle(r)
         XCTAssertTrue(m.hasCaution)
+    }
+
+    func testElevatedCleanArgs() throws {
+        let args = try CMM.elevatedCleanArgs(["system", "languages"], only: ["/a b", "/c"], permanent: true, force: true, options: ["--keep-language", "pt"])
+        XCTAssertEqual(args, ["--json", "--no-color", "clean", "system", "languages", "--yes", "--keep-language", "pt",
+                              "--permanent", "--force", "--only", "/a b", "--only", "/c"])
+        XCTAssertThrowsError(try CMM.elevatedCleanArgs(["system; reboot"], only: [], permanent: false, force: false, options: []))
+        XCTAssertThrowsError(try CMM.elevatedCleanArgs([], only: ["/a"], permanent: false, force: false, options: []))
+        XCTAssertThrowsError(try CMM.elevatedCleanArgs(["System"], only: [], permanent: false, force: false, options: []))
+    }
+
+    func testFullDiskAccessCheck() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cmm-fda-\(UUID().uuidString)")
+        let open = root.appendingPathComponent("aberto"), locked = root.appendingPathComponent("trancado")
+        try fm.createDirectory(at: open, withIntermediateDirectories: true)
+        try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path); try? fm.removeItem(at: root) }
+
+        XCTAssertNil(FullDiskAccess.check(probes: [root.appendingPathComponent("nao-existe").path]))
+        XCTAssertEqual(FullDiskAccess.check(probes: [open.path]), true)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        try XCTSkipIf(getuid() == 0, "root lê qualquer pasta")
+        XCTAssertEqual(FullDiskAccess.check(probes: [open.path, locked.path]), false)   // uma negada basta
     }
 }

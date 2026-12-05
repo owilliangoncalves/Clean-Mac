@@ -47,6 +47,7 @@ struct ContentView: View {
     @StateObject private var models = ModelsModel()
     @StateObject private var maintenance = MaintenanceModel()
     @StateObject private var protection = ProtectionModel()
+    @StateObject private var access = AccessModel()
     @State private var section: AppSection? = .cleanup
 
     init() {
@@ -64,6 +65,16 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
         } detail: {
+            VStack(spacing: 0) {
+                if access.showBanner { FullDiskBanner(access: access) }
+                detail
+            }
+        }
+        .frame(minWidth: 820, minHeight: 540)
+    }
+
+    @ViewBuilder private var detail: some View {
+        Group {
             switch section ?? .cleanup {
             case .cleanup:
                 CleanupFlowView(model: cleanup, title: "Libere espaço com segurança",
@@ -83,7 +94,6 @@ struct ContentView: View {
             case let s: ComingSoonView(section: s)
             }
         }
-        .frame(minWidth: 820, minHeight: 540)
     }
 }
 
