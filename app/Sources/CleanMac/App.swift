@@ -6,8 +6,7 @@ struct CleanMacApp: App {
         WindowGroup {
             ContentView()
         }
-        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
-        .defaultSize(width: 640, height: 560)
+        .defaultSize(width: 880, height: 600)
     }
 }

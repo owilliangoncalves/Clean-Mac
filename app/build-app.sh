@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# O SwiftUI atual usa macros (@State) que só vêm no Xcode completo, não nas Command Line Tools.
+if [[ -d /Applications/Xcode.app ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+
 (cd .. && cargo build --release)
 swift build -c release
 

@@ -1,29 +1,9 @@
 import SwiftUI
 
-struct ContentView: View {
-    @StateObject private var model = CleanerModel()
-
-    var body: some View {
-        ZStack {
-            switch model.phase {
-            case .idle: IdleView(model: model)
-            case .scanning: BusyView(title: "Analisando seu Mac…", subtitle: "Isso leva alguns segundos.")
-            case .results: ResultsView(model: model)
-            case .cleaning: BusyView(title: "Limpando…", subtitle: "Movendo arquivos para a Lixeira.")
-            case .done(let freed): DoneView(model: model, freed: freed)
-            case .failed(let msg): FailedView(model: model, message: msg)
-            }
-        }
-        .frame(minWidth: 620, minHeight: 520)
-        .background(.background)
-        .animation(.easeInOut(duration: 0.25), value: String(describing: model.phase))
-    }
-}
-
 // MARK: - Início
 
 struct IdleView: View {
-    @ObservedObject var model: CleanerModel
+    @ObservedObject var model: CleanupModel
     private var used: Double {
         model.diskTotal > 0 ? Double(model.diskTotal - model.diskFree) / Double(model.diskTotal) : 0
     }
@@ -76,7 +56,7 @@ struct BusyView: View {
 // MARK: - Resultados
 
 struct ResultsView: View {
-    @ObservedObject var model: CleanerModel
+    @ObservedObject var model: CleanupModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -194,22 +174,54 @@ struct CategoryCard: View {
 // MARK: - Fim
 
 struct DoneView: View {
-    @ObservedObject var model: CleanerModel
-    let freed: Int64
+    @ObservedObject var model: CleanupModel
+    let summary: CleanSummary
+    @State private var showFailures = false
+
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green)
-            Text("\(formatBytes(freed)) liberados").font(.system(size: 30, weight: .semibold, design: .rounded))
+            Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(summary.failed.isEmpty ? .green : .orange)
+            Text("\(formatBytes(summary.freed)) liberados").font(.system(size: 30, weight: .semibold, design: .rounded))
             Text("Agora você tem \(formatBytes(model.diskFree)) livres.").foregroundStyle(.secondary)
+
+            if summary.skippedRoot > 0 {
+                Text("\(summary.skippedRoot) itens exigem permissão de administrador e foram ignorados.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if !summary.failed.isEmpty {
+                DisclosureGroup(isExpanded: $showFailures) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(summary.failed) { f in
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text((f.path as NSString).abbreviatingWithTildeInPath)
+                                        .lineLimit(1).truncationMode(.middle)
+                                    Text(f.error ?? "Erro desconhecido").foregroundStyle(.secondary)
+                                }
+                                .font(.caption)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                    }
+                    .frame(maxHeight: 130)
+                } label: {
+                    Text("\(summary.failed.count) itens não puderam ser removidos").foregroundStyle(.orange)
+                }
+                .frame(maxWidth: 440)
+            }
+
             Button("Concluir") { model.reset() }
                 .buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 12)
                 .keyboardShortcut(.defaultAction)
         }
+        .padding()
     }
 }
 
 struct FailedView: View {
-    @ObservedObject var model: CleanerModel
+    @ObservedObject var model: CleanupModel
     let message: String
     var body: some View {
         VStack(spacing: 14) {

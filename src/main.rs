@@ -596,15 +596,18 @@ fn run() -> Result<()> {
             }
         },
         Command::Maintenance { task, yes, size } => {
-            if cli.json {
-                bail!("maintenance does not support --json; run it without --json");
-            }
-            match task {
-                Some(task) => {
-                    let purge_size = util::parse_size(&size)?;
-                    maintenance::run(task, yes, purge_size)?;
+            let purge_size = util::parse_size(&size)?;
+            match (task, cli.json) {
+                (Some(task), true) => {
+                    let outcome = maintenance::run_json(task, yes, purge_size)?;
+                    util::print_json(&outcome)?;
+                    if !outcome.ok {
+                        std::process::exit(1);
+                    }
                 }
-                None => maintenance::print_tasks(),
+                (Some(task), false) => maintenance::run(task, yes, purge_size)?,
+                (None, true) => util::print_json(&maintenance::task_infos())?,
+                (None, false) => maintenance::print_tasks(),
             }
         }
         Command::Protect { deep } => {

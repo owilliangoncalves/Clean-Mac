@@ -15,8 +15,17 @@ struct ScanOutput: Decodable {
 }
 
 struct CleanOutput: Decodable {
-    struct Entry: Decodable { let path: String; let size: Int64; let ok: Bool }
+    struct Entry: Decodable, Identifiable {
+        let path: String
+        let size: Int64
+        let ok: Bool
+        let action: String
+        let error: String?
+        var id: String { path }
+    }
     let results: [Entry]
+    let skippedLatest: Int
+    let skippedRoot: Int
     let freed: Int64
 }
 
@@ -27,7 +36,7 @@ enum CMMError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingBinary: return "O motor de limpeza (cmm) não foi encontrado."
-        case .failed(let msg): return msg
+        case .failed(let msg): return msg.replacingOccurrences(of: "error: ", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 }
