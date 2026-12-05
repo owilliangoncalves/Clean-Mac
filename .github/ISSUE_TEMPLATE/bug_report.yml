@@ -1,0 +1,85 @@
+name: Bug report
+description: Something does not work as expected
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        **Security problems** (for example, something that deletes files it should not, or runs with more
+        privileges than expected) must be reported privately. See the [security policy](https://github.com/owilliangoncalves/Clean-Mac/security/policy).
+
+        File paths in logs and screenshots may contain your user name or private folder names. Please
+        redact anything you would not want to be public.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where does it happen?
+      options:
+        - The app (CleanMac.app)
+        - The command line (cmm)
+        - Building or installing (criar-dmg.sh, the DMG)
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect to see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app and go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Downloaded the DMG from Releases
+        - Built the DMG with criar-dmg.sh
+        - Built the command line with cargo
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`cmm --version`, or the version in the DMG file name."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip
+      placeholder: "macOS 26.2, Apple Silicon"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      description: For the command line, the exact command and its output. For a failed build, the end of `dist/compilacao.log`.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and did not find this one.
+          required: true
+        - label: This is not a security problem (those go through SECURITY.md).
+          required: true
