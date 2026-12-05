@@ -438,3 +438,37 @@ func motifTools(_ rng: inout RNG) {
         stroke(mouth, 0.016)
     }
 }
+
+// MARK: - Detritos
+
+/// Detritos de apps: uma pá de lixo com resíduos, o que se varre sem perder nada.
+func motifDebris(_ rng: inout RNG) {
+    var r1 = rng, r2 = rng
+    // Cabo, atrás da pá.
+    withTransform(rotate: 0) {
+        let handle = NSBezierPath()
+        handle.move(to: P(0.70, 0.46)); handle.line(to: P(0.84, 0.84))
+        handle.lineWidth = 0.06; handle.lineCapStyle = .round
+        ink.setStroke(); handle.stroke()
+        let inner = NSBezierPath()
+        inner.move(to: P(0.70, 0.46)); inner.line(to: P(0.84, 0.84))
+        inner.lineWidth = 0.036; inner.lineCapStyle = .round
+        paper.setStroke(); inner.stroke()
+    }
+    // Parede de trás e fundo da pá.
+    let back = poly([P(0.60, 0.22), P(0.76, 0.46), P(0.76, 0.60), P(0.60, 0.36)])
+    engrave(back, width: 0.016) { hatch(back, angle: 1.0, spacing: 0.013, width: 0.0055, &r1) }
+    let pan = poly([P(0.10, 0.30), P(0.60, 0.22), P(0.76, 0.46), P(0.22, 0.56)])
+    engrave(pan, width: 0.016) {
+        hatch(poly([P(0.45, 0.2), P(0.8, 0.2), P(0.8, 0.6), P(0.45, 0.6)]), angle: 1.2, spacing: 0.018, width: 0.0055, &r2)
+    }
+    // Resíduos em cima da pá: folhinhas e pontos.
+    for (x, y, a) in [(0.30, 0.50, 0.5), (0.45, 0.52, -0.4), (0.38, 0.57, 1.1)] as [(CGFloat, CGFloat, CGFloat)] {
+        withTransform(rotate: a * 57.3, around: P(x, y)) {
+            engrave(poly([P(x - 0.05, y), P(x, y + 0.025), P(x + 0.05, y), P(x, y - 0.025)]), width: 0.01)
+        }
+    }
+    var d = RNG(state: 21)
+    for _ in 0..<26 { dot(P(d.range(0.16, 0.66), d.range(0.50, 0.66)), r: d.range(0.004, 0.011)) }
+    sparkle(center: P(0.28, 0.80), r: 0.075)
+}

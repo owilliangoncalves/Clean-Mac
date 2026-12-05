@@ -230,6 +230,7 @@ let glyphSpecs: [GlyphSpec] = [
     GlyphSpec(name: "cache", color: rgb(0.18, 0.42, 0.98), draw: motifBox),
     GlyphSpec(name: "logs", color: rgb(0.50, 0.53, 0.60), draw: motifLogs),
     GlyphSpec(name: "ai", color: rgb(0.62, 0.35, 0.95), draw: motifAIJunk),
+    GlyphSpec(name: "debris", color: rgb(0.80, 0.62, 0.38), draw: motifDebris),
     GlyphSpec(name: "xcode", color: rgb(0.10, 0.68, 0.82), draw: motifHammer),
     GlyphSpec(name: "mail", color: rgb(0.37, 0.35, 0.90), draw: motifMail),
     GlyphSpec(name: "downloads", color: rgb(1.0, 0.62, 0.05), draw: motifDownload),
