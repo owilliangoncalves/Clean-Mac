@@ -1,239 +1,283 @@
-# CleanMac RS (`cmm`)
+# CleanMac
 
-A native, from-scratch Rust cleaner for macOS.
+**Português** · [English](README.en.md)
 
-- **CLI first** — `cmm` is scriptable (`--json` everywhere); the optional SwiftUI app, `CleanMac.app`, is a front end that embeds it.
-- **Trash by default** — files are moved to the appropriate Trash; `--permanent` deletes.
-- **No network access** — nothing is uploaded, downloaded, or phoned home.
-- **Not affiliated with MacPaw.**
+Limpador de Mac nativo e de código aberto. Ele encontra o que está ocupando espaço, mostra o que é
+seguro apagar e move tudo para a Lixeira: nada some sem você ver antes, e dá para desfazer.
+
+O projeto tem duas partes:
+
+- **`cmm`**, o motor e a linha de comando, escritos em Rust.
+- **`CleanMac.app`**, uma interface em SwiftUI que usa o `cmm` por baixo.
 
 
-## Build and install
+## O problema
 
-Requires macOS and a Rust toolchain (tested with Rust 1.100 on macOS 27 arm64).
+Com o tempo, um Mac vai enchendo de coisas que você nunca decidiu guardar:
+
+- caches de aplicativos e logs de falhas antigos;
+- `DerivedData`, simuladores e arquivos do Xcode;
+- backups velhos de iPhone e iPad;
+- anexos baixados pelo Mail e arquivos esquecidos em Downloads;
+- arquivos enormes parados há meses;
+- modelos de IA locais (Ollama, LM Studio, Hugging Face), que pesam muitos GB cada;
+- restos de apps que você já apagou: preferências, caches e dados que ficam para trás.
+
+Limpar isso na mão é arriscado e cansativo. Não é óbvio o que é seguro apagar, arrastar um app para a
+Lixeira deixa a maior parte dos arquivos dele no disco, e um `rm` no lugar errado não tem volta. Muitos
+limpadores prontos são pagos e de código fechado, então você também não consegue conferir o que eles
+fazem com os seus arquivos.
+
+## Como o CleanMac resolve
+
+1. **Encontra.** Analisa locais conhecidos, agrupados em categorias com um nível de risco:
+   *seguro*, *revisar* ou *cuidado*.
+2. **Mostra antes de apagar.** Você vê a lista, os tamanhos e o motivo de cada item, escolhe item a item
+   o que sai e confirma. Só o que é seguro vem marcado por padrão.
+3. **Apaga com rede de proteção.** Os arquivos vão para a Lixeira pelo Finder, então o **Colocar de
+   volta** funciona. Caminhos perigosos (a pasta pessoal, `/System`, `~/Documents` e outros) são
+   recusados pelo motor, e itens de risco pedem uma confirmação a mais.
+4. **Pede privilégios só quando precisa.** A senha de administrador é solicitada apenas para itens de
+   sistema e tarefas de manutenção, nunca para a limpeza comum.
+5. **Respeita a sua privacidade.** O motor não usa a rede, não pede conta nem licença, e o código é
+   aberto para você auditar.
+
+### O que o app faz
+
+| Seção | Para que serve |
+| --- | --- |
+| **Resumo** | Disco, "Análise inteligente" e um painel de limpeza, aplicativos e modelos de IA. |
+| **Limpeza** | Caches, logs, Xcode, lixo de apps de IA, Mail, Downloads antigos, Lixeira e itens do sistema. |
+| **Revisar** | Arquivos grandes e antigos, backups de iPhone, idiomas não usados e apps com código duplicado. Nada vem marcado. |
+| **Aplicativos** | Lista com busca e filtro de apps sem uso, desinstalação com os arquivos relacionados e sobras de apps já removidos. Aceita arrastar um `.app` para a janela. |
+| **Modelos de IA** | Lista e remove modelos do Ollama, LM Studio e Hugging Face, sem apagar dados compartilhados com outros modelos. |
+| **Manutenção** | Limpar cache de DNS, reindexar o Spotlight, liberar RAM e snapshots do APFS, entre outras. |
+| **Proteção** | Procura adware conhecido, itens de login suspeitos e extensões de navegador quebradas. Não é um antivírus. |
+
+Também há um ícone na barra de menus com o espaço livre do disco.
+
+## Instalação
+
+Há três caminhos, conforme o que você precisa:
+
+| Caminho | O que precisa ter instalado | Para quem |
+| --- | --- | --- |
+| [1. Baixar o `.dmg`](#1-baixar-o-dmg) | Nada | Quem só quer usar o app |
+| [2. Compilar o `.dmg` no seu Mac](#2-compilar-o-dmg-no-seu-mac) | Xcode e Rust | Quem quer compilar ou auditar o app |
+| [3. Só os comandos Rust](#3-só-os-comandos-rust-sem-o-app) | Rust | Quem prefere o terminal ou quer usar em scripts |
+
+O app exige o macOS 14 (Sonoma) ou mais novo. A linha de comando foi testada com Rust 1.100 no macOS 27
+(Apple Silicon).
+
+### 1. Baixar o `.dmg`
+
+1. Abra a página de [Releases](https://github.com/owilliangoncalves/Clean-Mac/releases) e baixe o
+   `CleanMac-<versão>.dmg` da versão mais recente.
+2. Abra o arquivo (dois cliques) e arraste o **CleanMac** para a pasta **Aplicativos**.
+3. Na primeira abertura, o macOS bloqueia o app, porque ele **não é notarizado pela Apple** (isso exige
+   uma conta de desenvolvedor paga). Clique com o botão direito no CleanMac, escolha **Abrir** e confirme
+   em **Abrir**. Se preferir o Terminal:
+
+   ```sh
+   xattr -cr /Applications/CleanMac.app
+   ```
+
+
+O app é universal (Apple Silicon e Intel), mas a versão Intel ainda **não foi testada em um Mac Intel de
+verdade**.
+
+### 2. Compilar o `.dmg` no seu Mac
+
+Você precisa do macOS 14+, do **Xcode completo** (pela App Store; as Command Line Tools sozinhas não
+bastam, porque a interface usa macros do SwiftUI) e do **Rust** (<https://rustup.rs>). O script confere
+tudo isso antes de começar e diz, em português, o que falta e como resolver.
+
+```sh
+./criar-dmg.sh              # verifica o Mac, compila e gera dist/CleanMac-<versão>.dmg
+./criar-dmg.sh --verificar  # só confere o ambiente, sem compilar
+./criar-dmg.sh --instalar   # além do DMG, copia o app para /Applications
+```
+
+Outras opções: `--sim` (responde "sim" a tudo), `--nao-abrir`, `--so-esta-arquitetura`, `--verbose` e
+`--ajuda`. Se o alvo Intel do Rust faltar e o `rustup` existir, o script oferece instalá-lo, para o app
+também funcionar em Macs Intel. Se a compilação falhar, ele mostra só as linhas de erro e guarda o
+registro completo em `dist/compilacao.log`.
+
+O app compilado no próprio Mac não tem o atributo de quarentena e **abre sem o aviso do Gatekeeper**
+nessa máquina. Se você levar o `.dmg` para outro Mac, valem os passos do caminho 1.
+
+Na primeira vez a compilação leva alguns minutos.
+
+### 3. Só os comandos Rust (sem o app)
+
+Você precisa do Rust (<https://rustup.rs>) e das Command Line Tools do macOS (`xcode-select --install`),
+que fornecem o linker. Não precisa do Xcode.
+
+```sh
+cargo install --path . --locked     # instala o `cmm` em ~/.cargo/bin
+cmm --version
+```
+
+Se preferir escolher onde fica o binário:
 
 ```sh
 cargo build --release
-./target/release/cmm --help
-
-# optional, if ~/.local/bin is on PATH
-install -m 755 target/release/cmm ~/.local/bin/cmm
-
-# or system-wide
-sudo install -m 755 target/release/cmm /usr/local/bin/cmm
+install -m 755 target/release/cmm ~/.local/bin/cmm          # se ~/.local/bin estiver no PATH
+sudo install -m 755 target/release/cmm /usr/local/bin/cmm   # ou para todo o sistema
 ```
 
-The `extracted/` directory is read-only analysis material from the DMG and is not
-needed to build or run `cmm`.
-
-## The app (`CleanMac.app`)
-
-A SwiftUI front end in `app/` that drives `cmm` through its `--json` output: cleanup,
-review of large files and backups, app uninstall and leftovers, local AI models,
-maintenance, protection check, and a menu-bar item with the free disk space.
-
-### Download (no tools needed)
-
-Each release on GitHub has a ready-made `CleanMac-<version>.dmg` (plus a `.sha256` to verify it).
-Open it and drag CleanMac to Applications; nothing else has to be installed. The app is not
-notarized, so the first launch needs a right-click > **Open** (see the notes below).
-
-**Publishing a release** (maintainers): set `version` in `Cargo.toml`, then
-`git tag vX.Y.Z && git push origin vX.Y.Z`. The *Gerar DMG* workflow
-(`.github/workflows/dmg.yml`, on a `macos-26` runner) runs the Rust and Swift tests, builds the
-universal DMG and opens a **draft** release with the DMG and its checksum attached; review it on
-GitHub and press **Publish**. The tag must match `Cargo.toml` or the run fails. Pull requests that
-change the build scripts or the workflow, and manual runs, only produce the DMG as a downloadable
-artifact (nothing is published).
-
-### Installing: build the `.dmg` on your own Mac
+Primeiros passos:
 
 ```sh
-./criar-dmg.sh              # checks the Mac, builds everything, writes dist/CleanMac-<version>.dmg
-./criar-dmg.sh --verificar  # only checks that the Mac has what is needed (builds nothing)
-./criar-dmg.sh --instalar   # also copies the app to /Applications
+cmm status                 # espaço em disco e locais comuns de limpeza
+cmm scan                   # categorias seguras por padrão; nada é alterado
+cmm clean --dry-run        # mostra exatamente o que uma limpeza padrão faria
+cmm clean                  # pergunta e então move a seleção padrão para a Lixeira
 ```
 
-Needs macOS 14+, the full **Xcode** (the Command Line Tools alone are not enough: the UI uses
-SwiftUI macros) and **Rust** (https://rustup.rs). The script checks all of that first and says,
-in plain language, what is missing and how to get it. If the Intel Rust target is absent and
-`rustup` exists, it offers to install it so the app also runs on Intel Macs. Other options:
-`--sim` (answer yes to everything), `--nao-abrir`, `--so-esta-arquitetura`, `--verbose`, `--ajuda`.
-A failed build keeps its full log in `dist/compilacao.log`.
+A limpeza padrão inclui a categoria `trash`, então confira a lista antes de confirmar. Para não esvaziar
+a Lixeira, cite as categorias, por exemplo `cmm clean cache logs ai downloads mail`.
 
-Because the app is built on the Mac that runs it, it has no quarantine flag and opens without
-the Gatekeeper warning there. A `.dmg` carried to another Mac is not notarized and needs the steps
-below.
-
-### Building by hand
-
-```sh
-./app/build-app.sh   # builds cmm + the app (universal if the x86_64 Rust target is installed)
-./app/build-dmg.sh   # same, then packs build/CleanMac.dmg
-rustup target add x86_64-apple-darwin   # once, for the Intel slice
-cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
-```
-
-Notes for distribution:
-
-- The app is **ad-hoc signed, not notarized** (no Apple Developer account). On another
-  Mac, Gatekeeper blocks the first launch: right-click the app and choose **Open**, or run
-  `xattr -cr /Applications/CleanMac.app`.
-- Moving items to the Trash goes through Finder so **Put Back** works; macOS asks once to
-  allow controlling Finder.
-- System caches and maintenance tasks ask for the administrator password.
-- Without **Full Disk Access** the Trash, Mail and some containers look empty; the app
-  warns and links to System Settings.
-- The icon is an Icon Composer package, `app/icon/AppIcon.icon` (flat blue fill + an engraved
-  broom layer drawn by `app/icon/make-icon.sh`). `build-app.sh` compiles it with `actool`; recent
-  macOS needs this format, otherwise it shrinks the icon onto a gray plate.
-- The in-app icons (`app/icon/glyphs`, 90 PNGs) are **generated, not versioned**:
-  `build-app.sh` runs `app/icon/make-glyphs.sh` when they are missing or the generator
-  (`app/icon/tool`) changed. Run `./app/icon/make-glyphs.sh` before `swift test` on a fresh clone
-  (without them the icon tests are skipped and the app falls back to system symbols).
-
-## Quick start
-
-```sh
-cmm status                 # disk space and common cleanup locations
-cmm scan                   # default safe categories, nothing is changed
-cmm clean --dry-run        # show exactly what a default clean would do
-cmm clean                  # prompt, then move the default selection to Trash
-```
-
-The default clean includes the Trash category, so review the list before confirming.
-To avoid emptying Trash, name categories explicitly, for example
-`cmm clean cache logs ai downloads mail`.
-
-For a broader pass that also includes system caches/logs and iOS backups:
+Uma passada mais ampla, que inclui caches e logs do sistema e backups de iOS:
 
 ```sh
 cmm scan all
-cmm clean all --yes                              # skips sudo-only items with a notice
-sudo ./target/release/cmm clean system --yes     # clean those separately
+cmm clean all --yes                              # pula os itens que exigem sudo, com um aviso
+sudo ./target/release/cmm clean system --yes     # limpa esses itens à parte
 ```
 
-`sudo` is only needed for system locations. `cmm` resolves the real user's home
-from `SUDO_USER`, so it still cleans `/Users/<you>` rather than `/var/root`.
+O `sudo` só é necessário para locais do sistema. O `cmm` descobre a pasta do usuário real por
+`SUDO_USER`, então continua limpando `/Users/<você>` e não `/var/root`.
 
-## Commands
+## Permissões do macOS
 
-| Command | Purpose |
+- **Acesso Total ao Disco.** Sem ele, a Lixeira, o Mail e alguns contêineres parecem vazios e a análise
+  volta sem nada, mesmo havendo dados. O app avisa e leva você aos Ajustes do Sistema. Se usar o `cmm`
+  no terminal, dê a permissão ao terminal. Depois de ativar, abra o app de novo.
+- **Controlar o Finder.** É por ele que os itens vão para a Lixeira com o **Colocar de volta**. O macOS
+  pergunta uma vez. Se você negar, os itens ainda vão para a Lixeira, mas sem o "Colocar de volta".
+- **Senha de administrador.** Pedida só para itens de sistema (`system`, `languages`) e para as tarefas de
+  manutenção.
+
+## Referência da linha de comando
+
+| Comando | Para que serve |
 | --- | --- |
-| `cmm scan [categories]` | Scan and print reclaimable items. Changes nothing. |
-| `cmm clean [categories]` | Scan, confirm, then remove. Moves to Trash by default. |
-| `cmm status` | Disk usage, common cleanup locations, model-store size. |
-| `cmm large` | Find large and old files under your home (or `--path`). |
-| `cmm apps` | List installed applications and sizes. |
-| `cmm uninstall <app>` | Remove an app plus related caches, preferences, containers, helpers. |
-| `cmm leftovers` | Find files whose owning app is no longer installed. |
-| `cmm models [list]` | List local AI models (Ollama, LM Studio, Hugging Face). |
-| `cmm models remove <query>` | Remove a model, preserving blobs shared by other models. |
-| `cmm maintenance [task]` | Run DNS, Spotlight, periodic, permission, snapshot, or RAM tasks. |
-| `cmm protect` | Heuristic adware/launch-item/native-host check (not a malware scanner). |
+| `cmm scan [categorias]` | Analisa e lista o que pode ser liberado. Não altera nada. |
+| `cmm clean [categorias]` | Analisa, confirma e remove. Move para a Lixeira por padrão. |
+| `cmm status` | Uso do disco, locais comuns de limpeza e tamanho dos modelos. |
+| `cmm large` | Acha arquivos grandes e antigos na sua pasta pessoal (ou em `--path`). |
+| `cmm apps` | Lista os aplicativos instalados e seus tamanhos. |
+| `cmm uninstall <app>` | Remove um app e seus caches, preferências, contêineres e auxiliares. |
+| `cmm leftovers` | Acha arquivos cujo app dono não está mais instalado. |
+| `cmm models [list]` | Lista os modelos de IA locais (Ollama, LM Studio, Hugging Face). |
+| `cmm models remove <busca>` | Remove um modelo, preservando blobs usados por outros. |
+| `cmm maintenance [tarefa]` | Roda tarefas de DNS, Spotlight, scripts periódicos, permissões, snapshots ou RAM. |
+| `cmm protect` | Verificação heurística de adware, itens de login e extensões de navegador. |
 
-Global flags: `--json`, `--no-color`, `--help`, `--version`.
+Opções globais: `--json`, `--no-color`, `--help`, `--version`.
 
-### Scan and clean flags
+### Opções de `scan` e `clean`
 
 ```sh
-cmm scan [CATEGORY ...] [--all] [--downloads-older-days 30]
+cmm scan [CATEGORIA ...] [--all] [--downloads-older-days 30]
          [--downloads-min-size 10MB] [--large-min-size 500MB]
          [--large-older-days 180] [--large-limit 50] [--path DIR]
          [--xcode-archives] [--include-latest] [--include-simulators]
-         [--keep-language LANG ...]
+         [--keep-language IDIOMA ...]
 
-cmm clean [CATEGORY ...] [--yes] [--permanent] [--dry-run] [--force]
+cmm clean [CATEGORIA ...] [--yes] [--permanent] [--dry-run] [--force] [--only CAMINHO ...]
 ```
 
-- `--yes` skips the confirmation prompt. Without it, a non-interactive session is refused.
-- `--dry-run` scans and prints the selection, but changes nothing.
-- `--permanent` deletes instead of moving to Trash.
-- `--force` is required for `caution`-level items (Xcode archives, simulators, language files).
-- `--include-latest` includes the newest iOS backup for each device; otherwise it is kept.
-- `--xcode-archives` and `--include-simulators` opt into higher-risk Xcode data.
+- `--yes` pula a confirmação. Sem ele, uma sessão não interativa é recusada.
+- `--dry-run` analisa e mostra a seleção, sem alterar nada.
+- `--permanent` apaga de vez, em vez de mover para a Lixeira.
+- `--force` é exigido para itens de nível `caution` (arquivos e simuladores do Xcode, idiomas).
+- `--only CAMINHO` (repetível) limpa só os caminhos listados pela análise. Qualquer caminho que a análise
+  não listou é ignorado, então não dá para remover algo fora do que foi mostrado.
+- `--include-latest` inclui o backup de iOS mais recente de cada aparelho; sem ele, esse backup é mantido.
+- `--xcode-archives` e `--include-simulators` liberam dados do Xcode de maior risco.
 
-Note the two different uses of "all": the **flag** `--all` shows every item row
-instead of the first 12 per group, while the **category** `all` selects the default
-categories plus system and iOS backups. Use both if you want everything shown:
-`cmm scan all --all`.
+Há dois usos de "all": a **opção** `--all` mostra todas as linhas em vez das 12 primeiras por grupo, e a
+**categoria** `all` seleciona as categorias padrão mais `system` e `backups`. Para ver tudo,
+use os dois: `cmm scan all --all`.
 
-Category aliases:
+Atalhos de categoria:
 
-| Alias | Expands to |
+| Atalho | Equivale a |
 | --- | --- |
-| *(none)* | Default selection: cache, logs, xcode, ai, mail, trash, downloads, quarantine, broken |
-| `all` | Default selection + system + backups |
-| `everything` | Every scan category, including models, large, languages, binaries |
+| *(nenhum)* | Seleção padrão: cache, logs, xcode, ai, mail, trash, downloads, quarantine, broken |
+| `all` | Seleção padrão + system + backups |
+| `everything` | Todas as categorias de análise, inclusive models, large, languages, binaries |
 | `junk` | cache, logs, xcode, backups, quarantine, broken |
 
-`cmm clean everything` is accepted but deliberately **skips local models and
-universal binaries** with a note. Clean models with `cmm models remove`; universal
-binaries are listing-only. Languages still require `--force`.
+`cmm clean everything` é aceito, mas **pula modelos locais e binários universais**, com um aviso. Modelos
+se limpam com `cmm models remove`; binários universais são só listagem. Idiomas ainda exigem `--force`.
 
-## Categories
+### Categorias
 
-| Category | What it scans | Default | Risk |
+| Categoria | O que analisa | Padrão | Risco |
 | --- | --- | --- | --- |
-| `cache` | `~/Library/Caches` children, excluding CloudKit/CloudDocs/bird/iconservices/HomeKit/FamilyCircle | yes | safe |
-| `logs` | `~/Library/Logs`, `DiagnosticReports`, `CrashReporter` | yes | safe |
-| `system` | `/Library/Caches`, `/Library/Logs`, `/private/var/log` files older than 7 days | with `all` | safe, root |
-| `xcode` | DerivedData, DeviceSupport, DocumentationCache, Previews, CoreSimulator caches | yes | safe |
-| `backups` | iOS device backups; newest per device is kept | with `all` | review |
-| `ai` | Electron/browser caches and logs for Claude, Codex, Cursor, Gemini, Antigravity; stale CLI versions | yes | safe/review |
-| `models` | Ollama, LM Studio, Hugging Face model stores | scan only | review |
-| `mail` | `~/Library/Containers/com.apple.mail/.../Mail Downloads` | yes | review |
-| `trash` | `~/.Trash`, mounted-volume Trash, iCloud Drive Trash | yes | **permanent** |
-| `downloads` | Files ≥ 10 MB and ≥ 30 days old, grouped as installers/archives/other | yes | review |
-| `large` | Files ≥ 500 MB and ≥ 180 days old; via `cmm large` too | `everything` | review |
-| `quarantine` | `com.apple.LaunchServices.QuarantineEventsV2` (Gatekeeper download history) | yes | safe |
-| `broken` | Launch plists pointing at missing programs; unreadable preference plists | yes | review/caution |
-| `languages` | Non-current `.lproj` files inside `/Applications` bundles | opt-in | **caution** |
-| `binaries` | Universal (arm64 + x86_64) app executables | listing only | **caution** |
+| `cache` | Filhos de `~/Library/Caches`, exceto CloudKit/CloudDocs/bird/iconservices/HomeKit/FamilyCircle | sim | seguro |
+| `logs` | `~/Library/Logs`, `DiagnosticReports`, `CrashReporter` | sim | seguro |
+| `system` | `/Library/Caches`, `/Library/Logs` e arquivos de `/private/var/log` com mais de 7 dias | com `all` | seguro, **apagado de vez**, root |
+| `xcode` | DerivedData, DeviceSupport, DocumentationCache, Previews, caches do CoreSimulator | sim | seguro |
+| `backups` | Backups de dispositivos iOS; o mais recente de cada um é mantido | com `all` | revisar |
+| `ai` | Caches e logs de Electron/navegador de Claude, Codex, Cursor, Gemini, Antigravity; versões antigas das CLIs | sim | seguro/revisar |
+| `models` | Pastas de modelos do Ollama, LM Studio e Hugging Face | só análise | revisar |
+| `mail` | `~/Library/Containers/com.apple.mail/.../Mail Downloads` | sim | revisar |
+| `trash` | `~/.Trash`, Lixeira de volumes montados, Lixeira do iCloud Drive | sim | **permanente** |
+| `downloads` | Arquivos com ≥ 10 MB e ≥ 30 dias, agrupados em instaladores/compactados/outros | sim | revisar |
+| `large` | Arquivos com ≥ 500 MB e ≥ 180 dias; também por `cmm large` | `everything` | revisar |
+| `quarantine` | `com.apple.LaunchServices.QuarantineEventsV2` (histórico de downloads do Gatekeeper) | sim | seguro |
+| `broken` | Plists de inicialização que apontam para programas inexistentes; preferências ilegíveis | sim | revisar/cuidado |
+| `languages` | Arquivos `.lproj` de idiomas não usados dentro de apps em `/Applications` | opcional | **cuidado**, root |
+| `binaries` | Executáveis universais (arm64 + x86_64) | só listagem | **cuidado** |
+| `leftovers` | Entradas com formato de bundle ID em Caches, Application Support, Preferences e Containers sem app instalado | só quando pedida (`cmm scan leftovers` ou `cmm leftovers`) | revisar |
 
-Notes:
+Observações:
 
-- Items already inside a Trash bin are deleted permanently even without `--permanent`.
-  This is the only way to reclaim their space.
-- Language removal and universal-binary thinning modify signed app bundles and can
-  break code signatures. `cmm` only *lists* universal binaries; removing the whole
-  executable would break the app. Thin deliberately with `lipo` if you need that.
-- System caches and logs are regenerable, but the first launch after cleaning may be slower.
+- Itens que já estão numa Lixeira são apagados de vez, mesmo sem `--permanent`: é a única forma de
+  recuperar o espaço deles.
+- Os itens de `system` são apagados de vez. São caches e logs do root que o macOS recria, e na sua Lixeira
+  só sairiam com senha e não liberariam espaço.
+- Remover idiomas e afinar binários universais mexem em apps assinados e podem quebrar a assinatura. O
+  `cmm` só *lista* os binários universais, porque remover o executável inteiro quebraria o app.
+- Caches e logs do sistema se regeneram, mas o primeiro uso depois da limpeza pode ficar mais lento.
 
-## Large and old files
+### Arquivos grandes e antigos
 
 ```sh
-cmm large                                  # ≥ 500 MB, ≥ 180 days, home directory
+cmm large                                  # ≥ 500 MB, ≥ 180 dias, pasta pessoal
 cmm large --min-size 1GB --older-than 365
 cmm large --path ~/Movies --min-size 200MB --older-than 30
 cmm large --path ~/Downloads --min-size 1GB --clean --dry-run
 cmm large --path ~/Downloads --min-size 1GB --clean --yes
 ```
 
-`large` prints every match (up to `--limit`, default 50) and supports the same
-clean flags. Cleaning is permanent only with `--permanent`.
+O `large` lista todos os resultados (até `--limit`, padrão 50) e aceita as mesmas opções de limpeza.
 
-## Applications and uninstall
+### Aplicativos e desinstalação
 
 ```sh
 cmm apps
 cmm apps --unused --unused-days 180
 cmm apps --system
-cmm uninstall "Some App" --dry-run
-cmm uninstall com.example.someapp --yes
-cmm uninstall "Some App" --yes --quit --keep-leftovers
+cmm uninstall "Algum App" --dry-run
+cmm uninstall com.exemplo.algumapp --yes
+cmm uninstall "Algum App" --yes --quit --keep-leftovers
+cmm uninstall "Algum App" --yes --only "/Applications/Algum App.app" --only "$HOME/Library/Caches/com.exemplo.algumapp"
 ```
 
-`uninstall` resolves an app by name, bundle identifier, or path, then looks for
-related files in Application Support, Caches, Preferences, Saved Application
-State, Cookies, Containers, HTTPStorages, WebKit, logs, crash reports, Launch
-Agents/Daemons, Group Containers, privileged helpers, and audio plug-in folders.
-System applications are refused.
+O `uninstall` encontra o app por nome, bundle identifier ou caminho e procura arquivos relacionados em
+Application Support, Caches, Preferences, Saved Application State, Cookies, Containers, HTTPStorages,
+WebKit, logs, relatórios de falha, Launch Agents/Daemons, Group Containers, auxiliares privilegiados e
+pastas de plug-ins de áudio. Apps do sistema são recusados. Com `--only`, só os caminhos listados saem.
 
-`leftovers` is a heuristic orphan scan: bundle-identifier-shaped entries in
-Caches, Application Support, Preferences, and Containers that no installed app
-declares. Review before cleaning; helpers and apps installed outside
-`/Applications` can produce false positives.
+`--quit` encerra o app antes, mas só se ele estiver rodando: um app fechado não é aberto de propósito.
+
+O `leftovers` é uma busca heurística de órfãos. Revise antes de limpar: auxiliares e apps instalados fora
+de `/Applications` podem gerar falsos positivos.
 
 ```sh
 cmm leftovers
@@ -241,36 +285,37 @@ cmm leftovers --clean --dry-run
 cmm leftovers --clean --yes
 ```
 
-## Local AI models
+### Modelos de IA locais
 
 ```sh
 cmm models
 cmm models remove llama3 --yes
-cmm models remove "gemma"                 # prompts for confirmation
-cmm models remove --all --yes             # removes every model store
+cmm models remove "gemma"                 # pede confirmação
+cmm models remove --all --yes             # remove todas as pastas de modelos
 ```
 
-Supported stores:
+Pastas analisadas:
 
-- `~/.ollama/models` — manifests plus content-addressed blobs
-- `~/.lmstudio/models`, `~/.cache/lm-studio` — GGUF/safetensors/ONNX weights ≥ 50 MB
-- `~/.cache/huggingface/hub` — `models--*` directories with symlinked shared blobs
+- `~/.ollama/models`: manifestos e blobs endereçados por conteúdo;
+- `~/.lmstudio/models`, `~/.cache/lm-studio`: pesos GGUF/safetensors/ONNX com ≥ 50 MB;
+- `~/.cache/huggingface/hub`: diretórios `models--*` com blobs compartilhados por links simbólicos.
 
-Removal is model-aware:
+A remoção entende o formato de cada pasta:
 
-- Ollama: removes the manifest and only blobs not referenced by another model.
-- Hugging Face: removes the model directory, then only blobs not referenced by
-  another cached model.
-- LM Studio: removes the matched weight file.
-- `--all` removes the entire store directories (the largest hammer).
-- Models are moved to Trash unless `--permanent` is given; re-downloading is required.
+- Ollama: remove o manifesto e só os blobs que nenhum outro modelo usa.
+- Hugging Face: remove a pasta do modelo e depois só os blobs que nenhum outro modelo em cache usa.
+- LM Studio: remove o arquivo de pesos encontrado.
+- Se a busca for um caminho exato listado por `cmm models`, ele vale mais do que nomes parecidos (por
+  exemplo `models--x--foo` e `models--x--foo-bar`).
+- `--all` remove as pastas de armazenamento inteiras: é o martelo maior.
+- Os modelos vão para a Lixeira, salvo com `--permanent`; para usá-los de novo é preciso baixá-los.
 
-`clean models` and `clean everything` never delete models implicitly.
+`clean models` e `clean everything` nunca apagam modelos sem você pedir.
 
-## Maintenance
+### Manutenção
 
 ```sh
-cmm maintenance                           # list tasks
+cmm maintenance                           # lista as tarefas
 cmm maintenance dns --yes
 cmm maintenance spotlight --yes
 cmm maintenance periodic --yes
@@ -280,68 +325,70 @@ cmm maintenance ram --yes
 cmm maintenance weekly --yes
 ```
 
-| Task | Runs |
+| Tarefa | O que executa |
 | --- | --- |
-| `dns` | `dscacheutil -flushcache` + HUP `mDNSResponder` (sudo) |
-| `spotlight` | `mdutil -E /` (sudo, reindexes the volume) |
-| `periodic` | macOS daily/weekly/monthly scripts (sudo) |
-| `permissions` | `diskutil resetUserPermissions / <uid>` (sudo) |
-| `purgeable` | lists local APFS snapshots, then `tmutil thinlocalsnapshots` (sudo) |
+| `dns` | `dscacheutil -flushcache` + HUP no `mDNSResponder` (sudo) |
+| `spotlight` | `mdutil -E /` (sudo, reindexa o volume) |
+| `periodic` | scripts diários, semanais e mensais do macOS (sudo) |
+| `permissions` | `diskutil resetUserPermissions / <uid>` (sudo), para o usuário que chamou |
+| `purgeable` | lista os snapshots locais do APFS e roda `tmutil thinlocalsnapshots` (sudo) |
 | `ram` | `purge` (sudo) |
-| `weekly` | periodic scripts + DNS flush |
+| `weekly` | scripts periódicos + limpeza de DNS |
 
-Maintenance tasks call system tools by name through `PATH` (never through a shell)
-and never fetch code.
+As tarefas chamam as ferramentas do sistema pelo nome, pelo `PATH`, nunca por um shell, e nunca baixam
+código. Com `--json`, `cmm --json maintenance` lista as tarefas e `cmm --json maintenance <tarefa> --yes`
+devolve o resultado de cada passo; os passos que exigem root, quando o `cmm` não é root, vêm marcados como
+ignorados em vez de pedir senha.
 
-## Protection check
+### Verificação de proteção
 
 ```sh
 cmm protect
 cmm protect --deep
 ```
 
-This is **not** a malware scanner. It reports:
+Isto **não** é um antivírus. Ele relata:
 
-- app names matching a list of known adware/PUP families,
-- launch items with adware-like names, empty definitions, missing programs, or
-  programs running from `/tmp`, `~/Downloads`, or `/Users/Shared`,
-- Chrome/Chromium/Edge/Firefox native-messaging manifests whose host executable
-  is missing or whose JSON is invalid,
-- with `--deep`, apps that `codesign` cannot validate or that are ad-hoc signed.
+- nomes de apps que batem com uma lista de famílias de adware/PUP conhecidas;
+- itens de inicialização com nomes típicos de adware, definições vazias, programas inexistentes ou
+  programas rodando de `/tmp`, `~/Downloads` ou `/Users/Shared`;
+- manifestos de mensagens nativas de Chrome/Chromium/Edge/Firefox cujo executável não existe ou cujo JSON
+  é inválido;
+- com `--deep`, apps que o `codesign` não consegue validar ou que têm assinatura ad-hoc.
 
-It does not use Moonlock, YARA, or any proprietary signature database, and a
-clean report does not prove a Mac is malware-free. It reports; it does not remove.
+Não usa Moonlock, YARA nem nenhuma base de assinaturas, e um relatório limpo não prova que o Mac está livre
+de malware. Ele relata; não remove.
 
-## Safety model
+## Modelo de segurança
 
-1. **Nothing happens without a selection and confirmation.** `scan` is read-only;
-   `clean` prompts unless `--yes` is given and refuses non-interactive runs otherwise.
-2. **Trash first.** Removal uses `rename` into `~/.Trash`, or
-   `/Volumes/<volume>/.Trashes/<uid>` for another volume. `--permanent` opts into
-   `remove_file`/`remove_dir_all`.
-3. **Path guards.** Removal requires an absolute path at least three components
-   deep, rejects `..`, canonicalizes a symlinked parent, and refuses exact roots
-   such as `/`, `/System`, `/usr`, `/private/var`, the home folder, `~/Documents`,
-   `~/Downloads`, and `~/Library`, plus system prefixes including `/System/`,
-   `/usr/`, `/private/var/db/`, `/private/var/vm/`, and `/private/var/folders/`.
-   Mounted volume roots are refused.
-4. **Risk gates.** `caution` items require `--force`; the newest iOS backup per
-   device is protected unless `--include-latest` is used.
-5. **Trash contents are permanent.** Cleaning the `trash` category deletes what is
-   already in Trash, regardless of the Trash-first default.
-6. **Shared model data is preserved.** Ollama/Hugging Face blobs referenced by
-   another model are left in place.
-7. **No implicit model or binary deletion.** `clean models` is rejected; universal
-   binaries are listing-only; `clean everything` skips both with a note.
-8. **Root only where required.** System locations are marked `root` and need
-   `sudo`; all other operations run as the invoking user.
-9. **No network.** The binary has no HTTP client and does not contact any service.
+1. **Nada acontece sem uma seleção e uma confirmação.** `scan` só lê. `clean` pergunta, a menos que se use
+   `--yes`, e recusa execuções não interativas sem ele.
+2. **Lixeira primeiro.** Os itens vão para a Lixeira pelo Finder, em lotes, para o **Colocar de volta**
+   funcionar. Se o Finder recusar, ou se o `cmm` rodar como root, usa-se `rename` para `~/.Trash` (ou
+   `/Volumes/<volume>/.Trashes/<uid>` em outro volume), e a ação aparece como "Put Back unavailable".
+   `--permanent` usa `remove_file`/`remove_dir_all`.
+3. **Guardas de caminho.** A remoção exige um caminho absoluto com pelo menos três componentes, rejeita
+   `..`, resolve um pai que seja link simbólico e recusa raízes exatas como `/`, `/System`, `/usr`,
+   `/private/var`, a pasta pessoal, `~/Documents`, `~/Downloads` e `~/Library`, além de prefixos do
+   sistema como `/System/`, `/usr/`, `/private/var/db/`, `/private/var/vm/` e `/private/var/folders/`.
+   Raízes de volumes montados também são recusadas. As guardas rodam antes de qualquer chamada ao Finder.
+4. **Portões de risco.** Itens `caution` exigem `--force`; o backup de iOS mais recente de cada aparelho é
+   protegido, a menos que se use `--include-latest`.
+5. **O conteúdo da Lixeira é permanente.** Limpar a categoria `trash` apaga o que já está nela, apesar do
+   padrão de "Lixeira primeiro".
+6. **Dados compartilhados de modelos são preservados.** Blobs do Ollama e do Hugging Face que outro modelo
+   usa ficam onde estão.
+7. **Sem remoção implícita de modelos ou binários.** `clean models` é recusado; binários universais são só
+   listagem; `clean everything` pula os dois, com um aviso.
+8. **Root só onde é preciso.** Locais do sistema são marcados como `root` e exigem `sudo`; todo o resto roda
+   como o usuário que chamou.
+9. **Sem rede.** O binário não tem cliente HTTP e não fala com nenhum serviço.
 
-Exit codes: `0` on success, `1` on error or if any removal failed.
+Códigos de saída: `0` em caso de sucesso e `1` em caso de erro ou se alguma remoção falhar.
 
-## JSON output
+## Saída JSON
 
-`--json` works globally (before or after the subcommand):
+`--json` vale globalmente (antes ou depois do subcomando):
 
 ```sh
 cmm --json status
@@ -349,56 +396,71 @@ cmm --json scan cache
 cmm scan ai --json
 cmm --json clean cache --dry-run
 cmm --json models
-cmm --json uninstall "Some App" --yes
+cmm --json uninstall "Algum App" --yes
+cmm --json maintenance
 ```
 
-Scan JSON contains `generated_at`, `total_size`, `items` (group, path, size,
-risk, needs_root, note), and `warnings`. Commands that both scan and clean
-(`clean`, `large --clean`, `leftovers --clean`, `uninstall`) emit one object with
-`scan` and `clean` keys. The clean object contains `freed`, `skipped_latest`,
-`skipped_root`, and per-item `results`; a dry run reports preview results with
-`"action": "would remove"` and `freed: 0`.
+O JSON de análise traz `generated_at`, `total_size`, `items` (group, path, size, risk, needs_root, note) e
+`warnings`. Os comandos que analisam e limpam (`large --clean`, `leftovers --clean`, `uninstall`) emitem um
+objeto com as chaves `scan` e `clean`; já o `clean` emite só o objeto de limpeza. Esse objeto traz
+`freed`, `skipped_latest`, `skipped_root` e `results` por item; uma simulação (`--dry-run`) devolve
+resultados com `"action": "would remove"` e `freed: 0`.
 
-Destructive JSON runs require `--yes`; `cmm` refuses to prompt into a JSON stream.
-`maintenance` is text-only and rejects `--json`.
+Execuções destrutivas em JSON exigem `--yes`: o `cmm` não pergunta no meio de um fluxo JSON.
 
-## Environment
+## Variáveis de ambiente
 
-| Variable | Effect |
+| Variável | Efeito |
 | --- | --- |
-| `CMM_TRASH_DIR` | Override the Trash destination. Intended for tests and isolated runs; path guards still apply. |
-| `SUDO_USER` / `SUDO_UID` | Used automatically under `sudo` to resolve the real home and volume Trash owner. |
-| `HOME` | Fallback home directory when `SUDO_USER` is unavailable. |
+| `CMM_TRASH_DIR` | Troca o destino da Lixeira. Serve para testes e execuções isoladas; as guardas de caminho continuam valendo. Com ela definida, o Finder não é usado. |
+| `CMM_NO_FINDER` | Desliga o uso do Finder: os itens vão para a Lixeira por `rename`. |
+| `SUDO_USER` / `SUDO_UID` | Usadas automaticamente sob `sudo` para achar a pasta e o uid do usuário real. |
+| `HOME` | Pasta pessoal de reserva quando `SUDO_USER` não existe. |
 
-## Limitations
+## Limitações
 
-- **macOS only.** Paths, `plutil`-style plists, `codesign`, `mdutil`, `tmutil`,
-  and APFS semantics are platform-specific.
-- **TCC / Full Disk Access.** `~/.Trash`, Mail containers, and some app containers
-  are protected. Grant your terminal Full Disk Access to see them; otherwise those
-  scans can return nothing even when data exists.
-- **No cloud cleanup.** The commercial app has Dropbox, Google Drive, Gmail, and
-  Outlook modules; `cmm` only looks at local files and local Mail downloads.
-- **Heuristic app leftovers.** Bundle-identifier matching can miss helpers or flag
-  data belonging to apps installed elsewhere.
-- **No malware removal or signature database.** `protect` is a triage report.
-- **Signed-bundle changes.** Language-file removal can break signatures. Universal
-  binaries are not modified at all.
-- **No scheduler, notifications, Finder extension, or updater.** The `cmm` binary has no GUI; the app lives in `app/`.
-- **Cross-volume Trash moves** can fail with `EXDEV`; rerun with `--permanent` for
-  files on a different volume when no `.Trashes` directory is available.
+- **Só macOS.** Caminhos, plists, `codesign`, `mdutil`, `tmutil` e a semântica do APFS são específicos da
+  plataforma.
+- **App não notarizado.** Sem uma conta de desenvolvedor, o `.dmg` baixado pede a abertura pelo botão
+  direito e a elevação de administrador usa o diálogo de senha, não um helper assinado.
+- **Intel não testado.** O app é universal, mas nunca foi aberto num Mac Intel de verdade.
+- **TCC / Acesso Total ao Disco.** `~/.Trash`, os contêineres do Mail e alguns contêineres de apps são
+  protegidos; sem a permissão, essas análises podem voltar vazias mesmo havendo dados.
+- **Sem limpeza de nuvem.** Não há módulos para Dropbox, Google Drive, Gmail ou Outlook; o `cmm` só olha
+  arquivos locais e os downloads do Mail.
+- **Sobras de apps são heurísticas.** A correspondência por bundle identifier pode perder auxiliares ou
+  marcar dados de apps instalados em outro lugar.
+- **Sem remoção de malware nem base de assinaturas.** `protect` é um relatório de triagem.
+- **Pacotes assinados.** Remover idiomas pode quebrar assinaturas; binários universais não são alterados.
+- **Sem agendador, notificações, extensão do Finder ou atualizador.**
+- **Moves entre volumes** para a Lixeira podem falhar com `EXDEV`; rode de novo com `--permanent` para
+  arquivos em outro volume quando não houver um diretório `.Trashes`.
 
-## Tests
+## Desenvolvimento
+
+```
+src/                  motor e CLI (Rust): scanners, limpeza, apps, modelos, manutenção, proteção
+app/Sources/CleanMac/ interface (SwiftUI) que chama o `cmm` com `--json`
+app/Tests/            testes do app
+app/icon/             ícone do app (AppIcon.icon) e o gerador dos ícones internos (tool/)
+criar-dmg.sh          cria o instalador no seu Mac
+.github/workflows/    automação que gera o DMG e a Release
+```
+
+### Testes
 
 ```sh
-cargo test
+cargo test --release                                  # motor (Rust)
+
+./app/icon/make-glyphs.sh                             # uma vez, num clone novo (gera os ícones internos)
+cd app && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test    # app (Swift)
 ```
 
-The unit tests cover dangerous-path rejection, safe child paths, permanent
-deletion, and move-to-Trash behavior (using `CMM_TRASH_DIR` so the real Trash is
-never touched).
+Os testes do motor cobrem a rejeição de caminhos perigosos, caminhos filhos seguros, remoção permanente e
+mover para a Lixeira (usando `CMM_TRASH_DIR`, então a Lixeira de verdade nunca é tocada). Sem os ícones
+gerados, os testes de ícones são pulados e o app usa símbolos do sistema.
 
-A live end-to-end check can be run entirely inside the project:
+Uma verificação ao vivo, inteira dentro do projeto:
 
 ```sh
 mkdir -p target/cmm-live/data target/cmm-live/trash
@@ -407,3 +469,31 @@ CMM_TRASH_DIR="$PWD/target/cmm-live/trash" \
   ./target/release/cmm large --path target/cmm-live/data \
   --min-size 1MB --older-than 0 --clean --yes
 ```
+
+### Compilar o app à mão
+
+```sh
+./app/build-app.sh   # compila o cmm e o app (universal se o alvo x86_64 do Rust estiver instalado)
+./app/build-dmg.sh   # idem, e empacota build/CleanMac.dmg
+rustup target add x86_64-apple-darwin   # uma vez, para a fatia Intel
+```
+
+O ícone do app é um pacote do Icon Composer, `app/icon/AppIcon.icon` (fundo azul chapado e uma vassoura em
+gravura, desenhada por `app/icon/make-icon.sh`). O `build-app.sh` o compila com o `actool`; o macOS
+recente exige esse formato, senão encolhe o ícone dentro de uma placa cinza. Os 90 ícones internos
+(`app/icon/glyphs`) são **gerados, não versionados**: o `build-app.sh` os gera quando faltam ou quando o
+gerador (`app/icon/tool`) muda.
+
+### Publicar uma versão
+
+Ajuste `version` no `Cargo.toml` e envie uma tag que bata com ela:
+
+```sh
+git tag vX.Y.Z && git push origin vX.Y.Z
+```
+
+O workflow **Gerar DMG** (`.github/workflows/dmg.yml`, num servidor `macos-26` do GitHub) roda os testes de
+Rust e de Swift, gera o DMG universal e cria um **rascunho** de Release com o DMG e a soma SHA-256. Você
+revisa o rascunho no GitHub e clica em **Publish**. Se a tag não bater com o `Cargo.toml`, a execução
+falha. Pull requests que mexem nos scripts de build ou no workflow, e execuções manuais, só geram o DMG
+como artefato: nada é publicado.
