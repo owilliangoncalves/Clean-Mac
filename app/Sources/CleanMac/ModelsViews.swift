@@ -49,7 +49,10 @@ struct ModelsView: View {
                     } header: {
                         HStack(spacing: 8) {
                             CheckBox(state: model.state(of: origin), enabled: true) { model.toggle(origin) }
-                            Label(origin.rawValue, systemImage: origin.symbol).font(.headline)
+                            HStack(spacing: 8) {
+                                GlyphTile(name: origin.glyph, size: 26, fallbackSymbol: origin.symbol)
+                                Text(origin.rawValue).font(.headline)
+                            }
                             Spacer()
                             Text(formatBytes(model.models(of: origin).reduce(0) { $0 + $1.size }))
                                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary)

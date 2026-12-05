@@ -49,6 +49,10 @@ xcrun actool "$PWD/icon/AppIcon.icon" --compile "$ICON_OUT" --output-format huma
   --platform macosx > /dev/null
 cp "$ICON_OUT/Assets.car" "$ICON_OUT/AppIcon.icns" "$APP/Contents/Resources/"
 
+# Ícones internos em gravura (gerados por icon/make-glyphs.sh e versionados).
+mkdir -p "$APP/Contents/Resources/Glyphs"
+cp icon/glyphs/*.png "$APP/Contents/Resources/Glyphs/"
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
