@@ -311,7 +311,7 @@ struct CategoryCard: View {
         case .review:
             tag("Revisar", .orange)
         case .caution:
-            tag(cat.listingOnly ? "Somente listagem" : "Cuidado", cat.listingOnly ? .gray : .red)
+            tag("Cuidado", .red)
         case nil:
             EmptyView()
         }
@@ -333,10 +333,8 @@ struct ItemRow: View {
     var body: some View {
         let selectable = model.isSelectable(item, in: category)
         HStack(spacing: 8) {
-            if !category.listingOnly {
-                CheckBox(state: model.selectedPaths.contains(item.path) ? .on : .off, enabled: selectable) {
-                    model.toggle(item)
-                }
+            CheckBox(state: model.selectedPaths.contains(item.path) ? .on : .off, enabled: selectable) {
+                model.toggle(item)
             }
             if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).help("Exige administrador") }
             Text((item.path as NSString).abbreviatingWithTildeInPath)

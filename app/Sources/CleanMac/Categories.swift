@@ -4,10 +4,11 @@ enum Category: String, CaseIterable, Identifiable {
     case cache, logs, ai, xcode, mail, downloads, trash, quarantine, broken, system
     case large, backups, languages, binaries
     case leftovers
+    case debris
     var id: String { rawValue }
 
     /// Categorias da seção "Limpeza" (rotina) e da seção "Revisar" (exige decisão).
-    static let cleanup: [Category] = [.cache, .logs, .ai, .xcode, .mail, .downloads, .trash, .quarantine, .broken, .system]
+    static let cleanup: [Category] = [.cache, .logs, .ai, .debris, .xcode, .mail, .downloads, .trash, .quarantine, .broken, .system]
     static let review: [Category] = [.large, .backups, .languages, .binaries]
     static let apps: [Category] = [.leftovers]
 
@@ -31,6 +32,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .languages: return "Idiomas não usados"
         case .binaries: return "Apps com código duplicado"
         case .leftovers: return "Sobras de apps removidos"
+        case .debris: return "Detritos de apps"
         }
     }
 
@@ -49,8 +51,9 @@ enum Category: String, CaseIterable, Identifiable {
         case .large: return "Arquivos enormes que você não abre há meses."
         case .backups: return "O backup mais recente de cada aparelho é preservado."
         case .languages: return "Altera apps assinados; eles podem precisar ser reinstalados."
-        case .binaries: return "Apps com versões Intel e Apple Silicon. Somente listagem."
+        case .binaries: return "Apps com código Intel e Apple Silicon. Remove só a parte Intel; o app continua assinado. Os que não dá para reduzir ficam só listados."
         case .leftovers: return "Caches, preferências e dados de apps que não estão mais instalados."
+        case .debris: return "Caches de apps (Slack, Discord, VS Code), do compilador e da GPU. Só com os apps fechados; tudo se refaz sozinho. A mídia do Telegram aparece para você escolher."
         }
     }
 
@@ -71,6 +74,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .languages: return "globe"
         case .binaries: return "cpu"
         case .leftovers: return "questionmark.folder"
+        case .debris: return "wind"
         }
     }
 
@@ -91,25 +95,23 @@ enum Category: String, CaseIterable, Identifiable {
         case .languages: return .yellow
         case .binaries: return .gray
         case .leftovers: return .orange
+        case .debris: return Color(red: 0.80, green: 0.62, blue: 0.38)
         }
     }
 
     /// Só categorias sem risco vêm marcadas; as demais exigem revisão.
     var selectedByDefault: Bool {
         switch self {
-        case .cache, .logs, .ai, .xcode, .quarantine, .system: return true
+        case .cache, .logs, .ai, .debris, .xcode, .quarantine, .system: return true
         default: return false
         }
     }
-
-    /// O motor só lista; não há como remover (afinar o binário quebraria o app).
-    var listingOnly: Bool { self == .binaries }
 
     enum Badge { case review, caution }
 
     var badge: Badge? {
         switch self {
-        case .languages, .binaries: return .caution
+        case .languages: return .caution
         default: return selectedByDefault ? nil : .review
         }
     }

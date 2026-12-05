@@ -218,6 +218,33 @@ fn unique_destination(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
 }
 
 /// Refuse obviously dangerous deletions. This does not replace review by the user.
+/// Caches inside the per-user system cache folder (`/private/var/folders/<xx>/<id>/C/`) that the
+/// system, the compilers and the GPU stack rebuild on their own. Nothing else in `/var/folders` may be
+/// removed, and in particular nothing in `T/`, where running programs keep their temporary files.
+pub const SYSTEM_CACHE_NAMES: &[&str] = &[
+    "clang",
+    "com.apple.metal",
+    "com.apple.metalfe",
+    "com.apple.mediaanalysisd",
+    "com.apple.photoanalysisd",
+];
+
+/// Exactly `/private/var/folders/<xx>/<id>/C/<name>` with `<name>` in [`SYSTEM_CACHE_NAMES`].
+fn is_system_cache_dir(real: &Path) -> bool {
+    let parts: Vec<&str> = real
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    matches!(
+        parts.as_slice(),
+        ["/", "private", "var", "folders", bucket, id, "C", name]
+            if bucket.len() == 2
+                && id.len() >= 8
+                && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && SYSTEM_CACHE_NAMES.contains(name)
+    )
+}
+
 pub fn assert_safe_to_remove(path: &Path) -> Result<()> {
     if !path.is_absolute() {
         bail!("refusing to remove non-absolute path: {}", path.display());
@@ -297,6 +324,10 @@ pub fn assert_safe_to_remove(path: &Path) -> Result<()> {
         "/private/var/log/",
     ];
     if allow_prefixes.iter().any(|p| text.starts_with(p)) {
+        return Ok(());
+    }
+
+    if is_system_cache_dir(&real) {
         return Ok(());
     }
 
@@ -489,6 +520,31 @@ mod tests {
                 assert_safe_to_remove(&path).is_err(),
                 "expected refusal for {}",
                 path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn var_folders_only_allows_the_listed_system_caches() {
+        let base = "/private/var/folders/ab/cdefghij0123456789klmnopqrstu";
+        for name in SYSTEM_CACHE_NAMES {
+            let ok = PathBuf::from(format!("{base}/C/{name}"));
+            assert!(assert_safe_to_remove(&ok).is_ok(), "{name}");
+        }
+        for bad in [
+            format!("{base}/C/com.apple.iconservices"), // not on the list
+            format!("{base}/C/com.apple.FontRegistry"),
+            format!("{base}/C/clang/ModuleCache"), // only the folder itself
+            format!("{base}/C"),
+            format!("{base}/T/clang"), // temporary files of running programs
+            format!("{base}/0/clang"),
+            "/private/var/folders/clang".to_string(),
+            "/private/var/folders/ab/x/C/clang".to_string(), // id too short to be real
+            "/private/var/db/C/clang".to_string(),
+        ] {
+            assert!(
+                assert_safe_to_remove(Path::new(&bad)).is_err(),
+                "expected refusal for {bad}"
             );
         }
     }

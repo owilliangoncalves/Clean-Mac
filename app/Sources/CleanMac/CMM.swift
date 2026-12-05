@@ -9,6 +9,7 @@ struct ScanItem: Decodable, Identifiable {
     let note: String?
     var id: String { path }
     var isCaution: Bool { risk == "caution" }
+    var isReview: Bool { risk == "review" }
 }
 
 struct ScanOutput: Decodable {

@@ -64,7 +64,8 @@ final class CleanupModel: ObservableObject {
     /// Só as categorias de listagem não podem ser marcadas. Itens de administrador podem,
     /// mas nunca vêm marcados por padrão: marcá-los faz a limpeza pedir a senha.
     func isSelectable(_ item: ScanItem, in category: Category) -> Bool {
-        !category.listingOnly
+        // O que o motor marca como "cuidado" em binários (App Store, aberto, de outro dono) só é listado.
+        !(category == .binaries && item.isCaution)
     }
 
     private func selectable(_ result: CategoryResult) -> [ScanItem] {
@@ -131,8 +132,11 @@ final class CleanupModel: ObservableObject {
     }
 
     func applyDefaultSelection() {
+        // Em detritos, o que é só "revisar" (mídia do Telegram) nunca vem marcado.
         selectedPaths = Set(results.filter { $0.category.selectedByDefault }
-            .flatMap(selectable).filter { !$0.needsRoot }.map(\.path))
+            .flatMap { result in
+                selectable(result).filter { !$0.needsRoot && !(result.category == .debris && $0.isReview) }
+            }.map(\.path))
     }
 
     /// Junta os resultados por categoria. Um caminho achado por duas categorias

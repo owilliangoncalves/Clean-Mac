@@ -1,5 +1,5 @@
 use crate::fsx;
-use crate::model::{Item, RemovalResult};
+use crate::model::{Category, Item, RemovalResult};
 use crate::util;
 use anyhow::{bail, Result};
 use serde::Serialize;
@@ -150,6 +150,11 @@ pub fn clean_items(items: &[Item], opts: &CleanOptions) -> Result<CleanOutcome> 
         }
     }
 
+    // Universal binaries are thinned in place, not moved to the Trash.
+    let (thinned, selected): (Vec<&Item>, Vec<&Item>) = selected
+        .into_iter()
+        .partition(|i| i.category == Category::Binaries);
+
     // One Finder request per batch is far faster than one per item, and it is what
     // records the original location so "Put Back" works in the Trash.
     let to_trash: Vec<std::path::PathBuf> = selected
@@ -161,6 +166,31 @@ pub fn clean_items(items: &[Item], opts: &CleanOptions) -> Result<CleanOutcome> 
 
     let mut results = Vec::new();
     let mut freed = 0u64;
+    if !thinned.is_empty() {
+        let roots = crate::thin::app_roots();
+        let running = crate::debris::Running::now();
+        for item in thinned {
+            match crate::thin::thin(&item.path, &roots, running.as_ref()) {
+                Ok(bytes) => {
+                    freed = freed.saturating_add(bytes);
+                    results.push(RemovalResult {
+                        path: item.path.clone(),
+                        size: bytes,
+                        ok: true,
+                        action: "thinned to arm64".to_string(),
+                        error: None,
+                    });
+                }
+                Err(err) => results.push(RemovalResult {
+                    path: item.path.clone(),
+                    size: item.size,
+                    ok: false,
+                    action: "failed".to_string(),
+                    error: Some(format!("{err:#}")),
+                }),
+            }
+        }
+    }
     for item in selected {
         let permanent = opts.permanent || item.permanent_only;
         let outcome = if trashed.contains(&item.path) {
