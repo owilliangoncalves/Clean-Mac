@@ -132,12 +132,19 @@ struct ResultsView: View {
     @ObservedObject var model: CleanupModel
 
     private var confirmMessage: String {
+        var parts: [String] = []
         if model.hasCaution {
-            return "Inclui itens que alteram apps assinados. Eles podem parar de abrir e precisar ser reinstalados."
+            parts.append("Inclui itens que alteram apps assinados. Eles podem parar de abrir e precisar ser reinstalados.")
+        } else if model.permanent {
+            parts.append("Os itens serão apagados de forma permanente e não passam pela Lixeira.")
+        } else if model.includesTrash {
+            parts.append("A Lixeira será esvaziada de forma permanente. Os demais itens vão para a Lixeira.")
+        } else {
+            parts.append("Os itens selecionados serão movidos para a Lixeira.")
         }
-        if model.permanent { return "Os itens serão apagados de forma permanente e não passam pela Lixeira." }
-        if model.includesTrash { return "A Lixeira será esvaziada de forma permanente. Os demais itens vão para a Lixeira." }
-        return "Os itens selecionados serão movidos para a Lixeira."
+        if model.includesSystem { parts.append("Os itens do sistema são apagados permanentemente.") }
+        if model.hasAdmin { parts.append("Os itens com cadeado pedem a senha de administrador.") }
+        return parts.joined(separator: " ")
     }
 
     var body: some View {
@@ -147,7 +154,7 @@ struct ResultsView: View {
                 Text(model.results.isEmpty ? "Nada encontrado com essas opções." : "podem ser liberados")
                     .foregroundStyle(.secondary)
                 if model.lockedSize > 0 {
-                    Text("+ \(formatBytes(model.lockedSize)) exigem administrador ou são somente listagem")
+                    Text("+ \(formatBytes(model.lockedSize)) são somente listagem")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
             }
@@ -317,8 +324,10 @@ struct DoneView: View {
             Text("Agora você tem \(formatBytes(model.diskFree)) livres.").foregroundStyle(.secondary)
 
             if summary.skippedRoot > 0 {
-                Text("\(summary.skippedRoot) itens exigem permissão de administrador e foram ignorados.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text(summary.adminCancelled
+                     ? "A autorização foi cancelada: \(summary.skippedRoot) itens de administrador não foram removidos."
+                     : "\(summary.skippedRoot) itens exigem permissão de administrador e foram ignorados.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             if !summary.failed.isEmpty {
                 DisclosureGroup(isExpanded: $showFailures) {
