@@ -3,11 +3,13 @@ import SwiftUI
 enum Category: String, CaseIterable, Identifiable {
     case cache, logs, ai, xcode, mail, downloads, trash, quarantine, broken, system
     case large, backups, languages, binaries
+    case leftovers
     var id: String { rawValue }
 
     /// Categorias da seção "Limpeza" (rotina) e da seção "Revisar" (exige decisão).
     static let cleanup: [Category] = [.cache, .logs, .ai, .xcode, .mail, .downloads, .trash, .quarantine, .broken, .system]
     static let review: [Category] = [.large, .backups, .languages, .binaries]
+    static let apps: [Category] = [.leftovers]
 
     var title: String {
         switch self {
@@ -25,6 +27,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .backups: return "Backups do iPhone e iPad"
         case .languages: return "Idiomas não usados"
         case .binaries: return "Apps com código duplicado"
+        case .leftovers: return "Sobras de apps removidos"
         }
     }
 
@@ -44,6 +47,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .backups: return "O backup mais recente de cada aparelho é preservado."
         case .languages: return "Altera apps assinados; eles podem precisar ser reinstalados."
         case .binaries: return "Apps com versões Intel e Apple Silicon. Somente listagem."
+        case .leftovers: return "Caches, preferências e dados de apps que não estão mais instalados."
         }
     }
 
@@ -63,6 +67,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .backups: return "iphone"
         case .languages: return "globe"
         case .binaries: return "cpu"
+        case .leftovers: return "questionmark.folder"
         }
     }
 
@@ -82,6 +87,7 @@ enum Category: String, CaseIterable, Identifiable {
         case .backups: return .mint
         case .languages: return .yellow
         case .binaries: return .gray
+        case .leftovers: return .orange
         }
     }
 
