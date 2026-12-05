@@ -44,6 +44,7 @@ struct ContentView: View {
     @StateObject private var review: CleanupModel
     @StateObject private var leftovers: CleanupModel
     @StateObject private var apps = AppsModel()
+    @StateObject private var models = ModelsModel()
     @State private var section: AppSection? = .cleanup
 
     init() {
@@ -74,6 +75,7 @@ struct ContentView: View {
                     ReviewOptionsView(store: store)
                 }
             case .apps: AppsSectionView(apps: apps, leftovers: leftovers)
+            case .models: ModelsView(model: models)
             case let s: ComingSoonView(section: s)
             }
         }
