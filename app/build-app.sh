@@ -8,14 +8,35 @@ if [[ -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
+# Binário nativo: usado em desenvolvimento e nos testes (target/release/cmm).
 (cd .. && cargo build --release)
-swift build -c release
+
+# Universal (Apple Silicon + Intel) quando os dois alvos do Rust estão instalados.
+# Para instalar o que falta: rustup target add x86_64-apple-darwin
+ARCHES=(arm64)
+SWIFT_ARCH_FLAGS=()
+CMM_BIN=../target/release/cmm
+if rustup target list --installed 2>/dev/null | grep -q '^aarch64-apple-darwin$' &&
+   rustup target list --installed 2>/dev/null | grep -q '^x86_64-apple-darwin$'; then
+  ARCHES=(arm64 x86_64)
+  SWIFT_ARCH_FLAGS=(--arch arm64 --arch x86_64)
+  (cd .. && cargo build --release --target aarch64-apple-darwin && cargo build --release --target x86_64-apple-darwin)
+  mkdir -p build
+  lipo -create ../target/aarch64-apple-darwin/release/cmm ../target/x86_64-apple-darwin/release/cmm -output build/cmm-universal
+  CMM_BIN=build/cmm-universal
+else
+  echo "aviso: alvo x86_64 do Rust ausente; gerando só para $(uname -m)." >&2
+fi
+
+swift build -c release "${SWIFT_ARCH_FLAGS[@]}"
+BIN_DIR="$(swift build -c release "${SWIFT_ARCH_FLAGS[@]}" --show-bin-path)"
 
 APP=build/CleanMac.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --show-bin-path)/CleanMac" "$APP/Contents/MacOS/CleanMac"
-cp ../target/release/cmm "$APP/Contents/Resources/cmm"
+cp "$BIN_DIR/CleanMac" "$APP/Contents/MacOS/CleanMac"
+cp "$CMM_BIN" "$APP/Contents/Resources/cmm"
+cp icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,6 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>CleanMac</string>
   <key>CFBundleIdentifier</key><string>com.local.cleanmac</string>
   <key>CFBundleExecutable</key><string>CleanMac</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -35,4 +57,4 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$APP"
-echo "Pronto: $PWD/$APP"
+echo "Pronto: $PWD/$APP (${ARCHES[*]})"
