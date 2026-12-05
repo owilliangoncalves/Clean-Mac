@@ -150,11 +150,25 @@ pub fn clean_items(items: &[Item], opts: &CleanOptions) -> Result<CleanOutcome> 
         }
     }
 
+    // One Finder request per batch is far faster than one per item, and it is what
+    // records the original location so "Put Back" works in the Trash.
+    let to_trash: Vec<std::path::PathBuf> = selected
+        .iter()
+        .filter(|i| !(opts.permanent || i.permanent_only))
+        .map(|i| i.path.clone())
+        .collect();
+    let trashed = fsx::trash_with_finder(&to_trash);
+
     let mut results = Vec::new();
     let mut freed = 0u64;
     for item in selected {
         let permanent = opts.permanent || item.permanent_only;
-        match fsx::remove_one(&item.path, permanent) {
+        let outcome = if trashed.contains(&item.path) {
+            Ok("moved to Trash")
+        } else {
+            fsx::remove_one(&item.path, permanent)
+        };
+        match outcome {
             Ok(action) => {
                 freed = freed.saturating_add(item.size);
                 for extra in &item.extra_paths {
