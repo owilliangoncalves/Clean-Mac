@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **App debris** (`cmm scan debris`, alias `detritos`): the web caches of Chromium and Electron apps in
+  `~/Library/Application Support`, listed only for apps that are closed (checked through the process list, a
+  live `SingletonLock` and recent activity) and only inside folders that look like a Chromium profile. It is part
+  of the default selection and of `junk`, and is pre-selected in the app.
+- **Universal binaries can now be thinned** (`cmm clean binaries`, and in the app): the Intel slice of the
+  main executable is removed with `lipo`, with no re-signing, so the app stays signed and notarized. Only on
+  Apple Silicon, for closed apps in `/Applications` or `~/Applications` that you own and that are not from the
+  Mac App Store, with a valid signature. The original executable goes to the Trash, the signature is verified
+  afterwards and the original is restored if that fails. The size shown is now the Intel slice, not the whole
+  executable.
+- The same category also lists the compiler, GPU shader and media-analysis caches of the per-user system cache
+  folder (`clang`, `com.apple.metal`, `com.apple.metalfe`, `com.apple.mediaanalysisd`,
+  `com.apple.photoanalysisd`). The path guards accept exactly those five folders in
+  `/private/var/folders/<xx>/<id>/C/` and still refuse everything else there, notably `T/`.
+- The downloaded media of Telegram (Mac App Store build) is listed in the same category as a **review** item:
+  never pre-selected, only while Telegram is closed, and only when the engine can read the group container
+  (Full Disk Access). Media of secret chats is not recoverable from the cloud.
+
 ## [0.1.0] - 2026-12-05
 
 First public release.
