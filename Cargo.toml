@@ -3,7 +3,7 @@ name = "cleanmac-rs"
 version = "0.1.0"
 edition = "2021"
 description = "A safe, native Rust reimplementation of the useful cleaning workflows"
-license = "MIT"
+license = "GPL-3.0-only"
 
 [[bin]]
 name = "cmm"
