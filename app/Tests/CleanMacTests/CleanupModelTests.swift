@@ -129,3 +129,32 @@ final class CleanupModelTests: XCTestCase {
         XCTAssertEqual(FullDiskAccess.check(probes: [open.path, locked.path]), false)   // uma negada basta
     }
 }
+
+@MainActor
+final class ProgressAndSummaryTests: XCTestCase {
+    private func model() -> CleanupModel {
+        let defaults = UserDefaults(suiteName: "cmm-tests-\(UUID().uuidString)")!
+        return CleanupModel(categories: [.cache, .logs, .ai], store: OptionsStore(defaults: defaults))
+    }
+
+    func testProgressCountsOnlyFinishedCategories() {
+        let m = model()
+        m.scanStatus = [.cache: .done(items: 3, size: 100), .logs: .scanning, .ai: .done(items: 0, size: 0)]
+        XCTAssertEqual(m.finishedCategories, 2)
+        XCTAssertEqual(m.foundSoFar, 100)
+        m.scanStatus[.logs] = .done(items: 1, size: 50)
+        XCTAssertEqual(m.finishedCategories, 3)
+        XCTAssertEqual(m.foundSoFar, 150)
+    }
+
+    func testOverviewIsTheFirstSection() {
+        XCTAssertEqual(AppSection.allCases.first, .overview)
+        XCTAssertEqual(AppSection.overview.title, "Resumo")
+    }
+
+    func testDiskReadIsSane() {
+        let d = Disk.read()
+        XCTAssertGreaterThan(d.total, 0)
+        XCTAssertLessThanOrEqual(d.free, d.total)
+    }
+}

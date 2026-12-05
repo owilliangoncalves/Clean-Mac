@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case cleanup, review, apps, models, maintenance, protection
+    case overview, cleanup, review, apps, models, maintenance, protection
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .overview: return "Resumo"
         case .cleanup: return "Limpeza"
         case .review: return "Revisar"
         case .apps: return "Aplicativos"
@@ -17,6 +18,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .overview: return "chart.pie"
         case .cleanup: return "sparkles"
         case .review: return "magnifyingglass"
         case .apps: return "square.grid.2x2"
@@ -28,7 +30,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .cleanup: return ""
+        case .overview, .cleanup: return ""
         case .review: return "Arquivos grandes, backups do iPhone e idiomas não usados."
         case .apps: return "Desinstale apps com todos os arquivos relacionados e ache sobras."
         case .models: return "Gerencie modelos do Ollama, LM Studio e Hugging Face."
@@ -48,7 +50,7 @@ struct ContentView: View {
     @StateObject private var maintenance = MaintenanceModel()
     @StateObject private var protection = ProtectionModel()
     @StateObject private var access = AccessModel()
-    @State private var section: AppSection? = .cleanup
+    @State private var section: AppSection? = .overview
 
     init() {
         let store = OptionsStore()
@@ -75,7 +77,12 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         Group {
-            switch section ?? .cleanup {
+            switch section ?? .overview {
+            case .overview:
+                SummaryView(cleanup: cleanup, apps: apps, models: models) { target, scan in
+                    section = target
+                    if scan { Task { await cleanup.scan() } }
+                }
             case .cleanup:
                 CleanupFlowView(model: cleanup, title: "Libere espaço com segurança",
                                 subtitle: "Os arquivos vão para a Lixeira, então você pode desfazer.", symbol: nil) {
@@ -109,7 +116,7 @@ struct CleanupFlowView<Options: View>: View {
         ZStack {
             switch model.phase {
             case .idle: IdleView(model: model, title: title, subtitle: subtitle, symbol: symbol, options: options)
-            case .scanning: BusyView(title: "Analisando seu Mac…", subtitle: "Isso leva alguns segundos.")
+            case .scanning: ScanProgressView(model: model)
             case .results: ResultsView(model: model)
             case .cleaning: BusyView(title: "Limpando…", subtitle: model.permanent ? "Apagando permanentemente." : "Movendo arquivos para a Lixeira.")
             case .done(let summary): DoneView(model: model, summary: summary)

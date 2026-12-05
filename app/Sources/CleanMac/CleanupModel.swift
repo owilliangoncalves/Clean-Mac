@@ -33,12 +33,18 @@ enum Phase {
 
 enum CheckState { case on, mixed, off }
 
+enum ScanStatus: Equatable {
+    case scanning
+    case done(items: Int, size: Int64)
+}
+
 @MainActor
 final class CleanupModel: ObservableObject {
     let categories: [Category]
     let store: OptionsStore
 
     @Published var phase: Phase = .idle
+    @Published var scanStatus: [Category: ScanStatus] = [:]
     @Published var results: [CategoryResult] = []
     @Published var selectedPaths: Set<String> = []
     @Published var expanded: Set<Category> = []
@@ -63,6 +69,17 @@ final class CleanupModel: ObservableObject {
 
     private func selectable(_ result: CategoryResult) -> [ScanItem] {
         result.items.filter { isSelectable($0, in: result.category) }
+    }
+
+    /// Quanto já foi encontrado enquanto a análise ainda corre.
+    var foundSoFar: Int64 {
+        scanStatus.values.reduce(0) { total, status in
+            if case .done(_, let size) = status { return total + size }
+            return total
+        }
+    }
+    var finishedCategories: Int {
+        scanStatus.values.filter { if case .done = $0 { return true } else { return false } }.count
     }
 
     var allItems: [ScanItem] { results.flatMap(\.items) }
@@ -134,16 +151,11 @@ final class CleanupModel: ObservableObject {
 
     // MARK: Fluxo
 
-    func refreshDisk() {
-        let url = URL(fileURLWithPath: NSHomeDirectory())
-        if let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
-            diskTotal = Int64(v.volumeTotalCapacity ?? 0)
-            diskFree = v.volumeAvailableCapacityForImportantUsage ?? 0
-        }
-    }
+    func refreshDisk() { (diskTotal, diskFree) = Disk.read() }
 
     func scan() async {
         phase = .scanning
+        scanStatus = Dictionary(uniqueKeysWithValues: categories.map { ($0, ScanStatus.scanning) })
         let args = store.options.args
         do {
             var found: [Category: [ScanItem]] = [:]
@@ -151,7 +163,10 @@ final class CleanupModel: ObservableObject {
                 for cat in categories {
                     group.addTask { (cat, try await CMM.scan(cat.rawValue, options: args)) }
                 }
-                for try await (cat, out) in group { found[cat] = out.items }
+                for try await (cat, out) in group {
+                    found[cat] = out.items
+                    scanStatus[cat] = .done(items: out.items.count, size: out.items.reduce(0) { $0 + $1.size })
+                }
             }
             results = Self.merge(found, order: categories)
             expanded = results.count == 1 ? [results[0].category] : []
