@@ -10,10 +10,6 @@ struct IdleView<Options: View>: View {
     let symbol: String?
     @ViewBuilder let options: () -> Options
 
-    private var used: Double {
-        model.diskTotal > 0 ? Double(model.diskTotal - model.diskFree) / Double(model.diskTotal) : 0
-    }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
@@ -21,17 +17,7 @@ struct IdleView<Options: View>: View {
                     Image(systemName: symbol).font(.system(size: 54, weight: .light)).foregroundStyle(.secondary)
                         .padding(.top, 24)
                 } else {
-                    ZStack {
-                        Circle().stroke(.quaternary, lineWidth: 14)
-                        Circle().trim(from: 0, to: used)
-                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        VStack(spacing: 2) {
-                            Text(formatBytes(model.diskFree)).font(.system(size: 30, weight: .semibold, design: .rounded))
-                            Text("livres de \(formatBytes(model.diskTotal))").font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(width: 210, height: 210).padding(.top, 16)
+                    DiskRing(free: model.diskFree, total: model.diskTotal).padding(.top, 16)
                 }
 
                 VStack(spacing: 6) {
@@ -55,6 +41,28 @@ struct IdleView<Options: View>: View {
             .padding(.horizontal, 32)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+struct DiskRing: View {
+    let free: Int64
+    let total: Int64
+    var size: CGFloat = 210
+
+    private var used: Double { total > 0 ? Double(total - free) / Double(total) : 0 }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.quaternary, lineWidth: size / 15)
+            Circle().trim(from: 0, to: used)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: size / 15, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 2) {
+                Text(formatBytes(free)).font(.system(size: size / 7, weight: .semibold, design: .rounded))
+                Text("livres de \(formatBytes(total))").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -123,6 +131,43 @@ struct BusyView: View {
             Text(title).font(.title3.weight(.semibold))
             Text(subtitle).foregroundStyle(.secondary)
         }
+    }
+}
+
+struct ScanProgressView: View {
+    @ObservedObject var model: CleanupModel
+
+    var body: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 4) {
+                Text(formatBytes(model.foundSoFar)).font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .contentTransition(.numericText())
+                Text("encontrados até agora · \(model.finishedCategories) de \(model.categories.count) categorias")
+                    .foregroundStyle(.secondary).monospacedDigit()
+            }
+            ProgressView(value: Double(model.finishedCategories), total: Double(max(model.categories.count, 1)))
+                .frame(maxWidth: 360)
+            VStack(spacing: 6) {
+                ForEach(model.categories) { cat in
+                    HStack(spacing: 10) {
+                        Image(systemName: cat.symbol).frame(width: 20).foregroundStyle(cat.color)
+                        Text(cat.title)
+                        Spacer()
+                        switch model.scanStatus[cat] {
+                        case .done(let items, let size):
+                            Text(items == 0 ? "nada" : formatBytes(size)).foregroundStyle(.secondary).monospacedDigit()
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        default:
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .font(.callout)
+                }
+            }
+            .frame(maxWidth: 360)
+        }
+        .padding(32)
+        .animation(.easeInOut(duration: 0.2), value: model.finishedCategories)
     }
 }
 
