@@ -7,6 +7,7 @@ mod models;
 mod protect;
 mod scanners;
 mod status;
+mod thin;
 mod uninstall;
 mod util;
 
@@ -259,20 +260,17 @@ fn run() -> Result<()> {
                     "`clean models` is intentionally not bundled with other categories. Use `cmm models` to list, then `cmm models remove <name> --yes`."
                 );
             }
-            if requested
+            let thin_requested = requested
                 .iter()
-                .any(|c| matches!(c.as_str(), "binary" | "binaries" | "universal"))
-            {
-                bail!(
-                    "universal binaries are listing-only. Removing an executable would break its app; thin it deliberately with `lipo` instead."
-                );
-            }
+                .any(|c| matches!(c.as_str(), "binary" | "binaries" | "universal"));
             if cats.contains(&Category::Models) {
                 eprintln!("note: local models are skipped by `clean`; use `cmm models remove`.");
                 cats.retain(|c| *c != Category::Models);
             }
-            if cats.contains(&Category::Binaries) {
-                eprintln!("note: universal binaries are listing-only and were skipped.");
+            if cats.contains(&Category::Binaries) && !thin_requested {
+                eprintln!(
+                    "note: universal binaries are only thinned when named: `cmm clean binaries`."
+                );
                 cats.retain(|c| *c != Category::Binaries);
             }
             let scan_opts = opts.to_options()?;

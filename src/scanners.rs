@@ -860,6 +860,8 @@ fn scan_languages(opts: &ScanOptions) -> (Vec<Item>, Vec<String>) {
 
 fn scan_binaries() -> Vec<Item> {
     let home = fsx::home();
+    let roots = crate::thin::app_roots();
+    let running = crate::debris::Running::now();
     let mut items = Vec::new();
     let user_apps = home.join("Applications");
     for apps in [Path::new("/Applications"), user_apps.as_path()] {
@@ -889,14 +891,21 @@ fn scan_binaries() -> Vec<Item> {
                 _ => continue,
             };
             if arches.contains("arm64") && arches.contains("x86_64") {
-                let size = fsx::du_size(&exe);
-                items.push(
-                    Item::new(Category::Binaries, "Universal Binaries", exe, size)
+                // What removing the Intel part frees, not the size of the whole executable.
+                let size =
+                    crate::thin::slice_size(&exe, "x86_64").unwrap_or_else(|| fsx::du_size(&exe));
+                if size < 1_000_000 {
+                    continue; // a launcher stub, nothing worth reclaiming
+                }
+                let item = Item::new(Category::Binaries, "Universal Binaries", exe.clone(), size);
+                items.push(match crate::thin::blocker(&exe, &roots, running.as_ref()) {
+                    None => item.risk(Risk::Review).note(format!(
+                        "{arches}; removes the Intel part, the app stays signed. The original executable goes to the Trash"
+                    )),
+                    Some(why) => item
                         .risk(Risk::Caution)
-                        .note(format!(
-                            "{arches}; listing only, thinning would break the signature"
-                        )),
-                );
+                        .note(format!("{arches}; listing only: {why}")),
+                });
             }
         }
     }
