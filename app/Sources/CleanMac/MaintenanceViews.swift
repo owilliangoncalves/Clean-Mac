@@ -12,13 +12,16 @@ struct MaintenanceView: View {
                                        description: Text(error))
             } else {
                 ScrollView {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 0) {
                         Text("Cada tarefa pede a senha de administrador e só roda quando você clicar em Executar.")
-                            .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.bottom, 4)
+                            .font(.callout).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, Theme.Space.l)
+                        Rule()
                         ForEach(model.tasks) { task in TaskCard(model: model, task: task) }
                     }
-                    .padding(24)
+                    .padding(Theme.Space.xxl)
+                    .frame(maxWidth: 680)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -51,14 +54,10 @@ struct TaskCard: View {
                 GlyphTile(name: task.id, size: 38, fallbackSymbol: info.symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(info.title).font(.headline)
-                        if task.needsRoot {
-                            Text("Administrador").font(.caption2.weight(.medium))
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(.orange.opacity(0.18), in: Capsule()).foregroundStyle(.orange)
-                        }
+                        Text(info.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                        if task.needsRoot { RiskTag(text: "Administrador", color: Theme.amber) }
                     }
-                    Text(info.detail).font(.callout).foregroundStyle(.secondary)
+                    Text(info.detail).font(.callout).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 if task.id == "purgeable" {
@@ -71,13 +70,13 @@ struct TaskCard: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button("Executar") { model.request(task) }
-                        .buttonStyle(.bordered).disabled(model.isRunning)
+                        .buttonStyle(.quiet).disabled(model.isRunning)
                 }
             }
             .padding(12)
             result
         }
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(alignment: .bottom) { Rule() }
     }
 
     @ViewBuilder private var result: some View {
@@ -85,17 +84,17 @@ struct TaskCard: View {
         case .idle, .running:
             EmptyView()
         case .failed(let message):
-            Divider().padding(.horizontal, 12)
-            Label(message, systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(.red).padding(12)
+            Rule().padding(.horizontal, 12)
+            Label(message, systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(Theme.red).padding(12)
         case .done(let outcome):
-            Divider().padding(.horizontal, 12)
+            Rule().padding(.horizontal, 12)
             VStack(alignment: .leading, spacing: 6) {
                 Button { withAnimation { showSteps.toggle() } } label: {
                     HStack {
                         Label(outcome.ok ? "Concluído" : "Terminou com problemas",
                               systemImage: outcome.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(outcome.ok ? .green : .orange)
-                        Image(systemName: "chevron.right").rotationEffect(.degrees(showSteps ? 90 : 0)).foregroundStyle(.secondary)
+                            .foregroundStyle(outcome.ok ? Theme.accent : Theme.amber)
+                        Image(systemName: "chevron.right").rotationEffect(.degrees(showSteps ? 90 : 0)).foregroundStyle(Theme.muted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -103,15 +102,15 @@ struct TaskCard: View {
                     ForEach(outcome.steps) { step in
                         VStack(alignment: .leading, spacing: 1) {
                             Label(step.command, systemImage: step.ok ? "checkmark" : "xmark")
-                                .font(.caption.monospaced()).foregroundStyle(step.ok ? Color.secondary : Color.red)
+                                .font(.caption.monospaced()).foregroundStyle(step.ok ? Theme.muted : Theme.red)
                             if let error = step.error {
-                                Text(error).font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
+                                Text(error).font(.caption).foregroundStyle(Theme.muted).padding(.leading, 20)
                             }
                         }
                     }
                     if let snapshots = outcome.snapshots, !snapshots.isEmpty {
                         Text("Snapshots antes da limpeza:").font(.caption.weight(.medium)).padding(.top, 4)
-                        ForEach(snapshots, id: \.self) { Text($0).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                        ForEach(snapshots, id: \.self) { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
                     }
                 }
             }

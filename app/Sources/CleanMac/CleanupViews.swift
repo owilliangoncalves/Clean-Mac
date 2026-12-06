@@ -13,35 +13,38 @@ struct IdleView<Options: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 if let glyph {
-                    GlyphTile(name: glyph, size: 104).padding(.top, 24)
+                    GlyphTile(name: glyph, size: 72)
                 } else if let symbol {
-                    Image(systemName: symbol).font(.system(size: 54, weight: .light)).foregroundStyle(.secondary)
-                        .padding(.top, 24)
-                } else {
-                    DiskRing(free: model.diskFree, total: model.diskTotal).padding(.top, 16)
+                    Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(Theme.muted)
                 }
 
-                VStack(spacing: 6) {
-                    Text(title).font(.title2.weight(.semibold))
-                    Text(subtitle).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    Text(title).font(.heading(30)).foregroundStyle(Theme.ink)
+                    Text(subtitle).foregroundStyle(Theme.muted)
                 }
 
-                Button { Task { await model.scan() } } label: {
-                    Text("Analisar").font(.headline).frame(width: 160, height: 28)
+                if glyph == nil && symbol == nil {
+                    VStack(alignment: .leading, spacing: Theme.Space.s) {
+                        DiskPlate(free: model.diskFree, total: model.diskTotal, height: 32)
+                        Text("\(formatBytes(model.diskFree)) livres de \(formatBytes(model.diskTotal))")
+                            .font(.callout).foregroundStyle(Theme.muted).monospacedDigit()
+                    }
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+
+                Button { Task { await model.scan() } } label: { Text("Analisar") }
+                    .buttonStyle(.primary).keyboardShortcut(.defaultAction)
 
                 if Options.self != EmptyView.self {
                     DisclosureGroup("Opções de análise") {
-                        options().padding(.top, 8)
+                        options().padding(.top, Theme.Space.s)
                     }
-                    .frame(maxWidth: 440)
-                    .padding(.bottom, 24)
+                    .foregroundStyle(Theme.ink)
                 }
             }
-            .padding(.horizontal, 32)
+            .padding(Theme.Space.xxl)
+            .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
     }
@@ -56,13 +59,13 @@ struct DiskRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(.quaternary, lineWidth: size / 15)
+            Circle().stroke(Theme.rule, lineWidth: size / 15)
             Circle().trim(from: 0, to: used)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: size / 15, lineCap: .round))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: size / 15, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 2) {
                 Text(formatBytes(free)).font(.system(size: size / 7, weight: .semibold, design: .rounded))
-                Text("livres de \(formatBytes(total))").font(.callout).foregroundStyle(.secondary)
+                Text("livres de \(formatBytes(total))").font(.callout).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: size, height: size)
@@ -106,7 +109,7 @@ struct ReviewOptionsView: View {
                 HStack {
                     Text(store.options.largePath.isEmpty ? "Pasta pessoal"
                          : (store.options.largePath as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.muted)
                     Button("Escolher…") { choosingFolder = true }
                     if !store.options.largePath.isEmpty {
                         Button("Limpar") { store.options.largePath = "" }
@@ -129,11 +132,27 @@ struct BusyView: View {
     let title: String
     let subtitle: String
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Space.l) {
             ProgressView().controlSize(.large)
-            Text(title).font(.title3.weight(.semibold))
-            Text(subtitle).foregroundStyle(.secondary)
+            Text(title).font(.heading(22)).foregroundStyle(Theme.ink)
+            Text(subtitle).foregroundStyle(Theme.muted)
         }
+    }
+}
+
+/// Barra fina de progresso, no verdigris.
+struct HairlineProgress: View {
+    let value: Double
+    let total: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Theme.rule)
+                Rectangle().fill(Theme.accent).frame(width: geo.size.width * min(max(value / max(total, 1), 0), 1))
+            }
+        }
+        .frame(height: 2)
     }
 }
 
@@ -141,35 +160,37 @@ struct ScanProgressView: View {
     @ObservedObject var model: CleanupModel
 
     var body: some View {
-        VStack(spacing: 18) {
-            VStack(spacing: 4) {
-                Text(formatBytes(model.foundSoFar)).font(.system(size: 36, weight: .semibold, design: .rounded))
+        VStack(alignment: .leading, spacing: Theme.Space.xl) {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Text(formatBytes(model.foundSoFar)).font(.plate(40)).foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
-                Text("encontrados até agora · \(model.finishedCategories) de \(model.categories.count) categorias")
-                    .foregroundStyle(.secondary).monospacedDigit()
+                Text("encontrados até agora, \(model.finishedCategories) de \(model.categories.count) áreas analisadas")
+                    .foregroundStyle(Theme.muted).monospacedDigit()
             }
-            ProgressView(value: Double(model.finishedCategories), total: Double(max(model.categories.count, 1)))
-                .frame(maxWidth: 360)
-            VStack(spacing: 6) {
+            HairlineProgress(value: Double(model.finishedCategories), total: Double(model.categories.count))
+            VStack(spacing: 0) {
                 ForEach(model.categories) { cat in
-                    HStack(spacing: 10) {
-                        GlyphTile(name: cat.glyph, size: 24, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
-                        Text(cat.title)
+                    HStack(spacing: Theme.Space.m) {
+                        GlyphTile(name: cat.glyph, size: 26, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
+                        Text(cat.title).foregroundStyle(Theme.ink)
                         Spacer()
                         switch model.scanStatus[cat] {
                         case .done(let items, let size):
-                            Text(items == 0 ? "nada" : formatBytes(size)).foregroundStyle(.secondary).monospacedDigit()
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text(items == 0 ? "nada" : formatBytes(size)).foregroundStyle(Theme.muted).monospacedDigit()
+                            Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                                .frame(width: 16)
                         default:
-                            ProgressView().controlSize(.small)
+                            ProgressView().controlSize(.small).frame(width: 16)
                         }
                     }
                     .font(.callout)
+                    .padding(.vertical, 6)
+                    .overlay(alignment: .bottom) { Rule() }
                 }
             }
-            .frame(maxWidth: 360)
         }
-        .padding(32)
+        .padding(Theme.Space.xxl)
+        .frame(maxWidth: 560)
         .animation(.easeInOut(duration: 0.2), value: model.finishedCategories)
     }
 }
@@ -197,42 +218,44 @@ struct ResultsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text(formatBytes(model.cleanableSize)).font(.system(size: 40, weight: .semibold, design: .rounded))
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                Text(formatBytes(model.cleanableSize)).font(.plate(40)).foregroundStyle(Theme.ink)
                 Text(model.results.isEmpty ? "Nada encontrado com essas opções." : "podem ser liberados")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 if model.lockedSize > 0 {
-                    Text("+ \(formatBytes(model.lockedSize)) são somente listagem")
-                        .font(.caption).foregroundStyle(.tertiary)
+                    Text("+ \(formatBytes(model.lockedSize)) só listados, que o CleanMac não remove")
+                        .font(.caption).foregroundStyle(Theme.muted)
                 }
             }
-            .padding(.top, 28).padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Space.xxl).padding(.top, Theme.Space.xl).padding(.bottom, Theme.Space.l)
 
             ScrollView {
-                VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    Rule()
                     ForEach(model.results) { r in CategoryCard(model: model, result: r) }
                 }
-                .padding(.horizontal, 24).padding(.bottom, 12)
+                .padding(.horizontal, Theme.Space.xxl).padding(.bottom, Theme.Space.l)
             }
 
-            Divider()
-            HStack {
-                Button("Voltar") { model.reset() }
+            Rule()
+            HStack(spacing: Theme.Space.l) {
+                Button("Voltar") { model.reset() }.buttonStyle(.quiet)
                 Spacer()
                 Toggle("Excluir permanentemente", isOn: $model.permanent)
-                    .toggleStyle(.checkbox).foregroundStyle(model.permanent ? .red : .secondary)
+                    .toggleStyle(.checkbox).foregroundStyle(model.permanent ? Theme.red : Theme.muted)
                     .help("Apaga sem passar pela Lixeira. Não dá para desfazer.")
                 Button {
                     model.confirming = true
                 } label: {
                     Text(model.selectedSize > 0 ? "Limpar \(formatBytes(model.selectedSize))" : "Limpar")
-                        .frame(minWidth: 130)
+                        .frame(minWidth: 110)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.primary)
                 .disabled(model.selectedPaths.isEmpty)
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(16)
+            .padding(Theme.Space.l)
         }
         .confirmationDialog("Limpar \(formatBytes(model.selectedSize))?", isPresented: $model.confirming, titleVisibility: .visible) {
             if model.hasCaution || model.permanent {
@@ -256,7 +279,7 @@ struct CheckBox: View {
         Button(action: action) {
             Image(systemName: state == .on ? "checkmark.square.fill" : state == .mixed ? "minus.square.fill" : "square")
                 .font(.title3)
-                .foregroundStyle(state == .off ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+                .foregroundStyle(state == .off ? Theme.muted : Theme.accent)
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35)
     }
@@ -265,63 +288,56 @@ struct CheckBox: View {
 struct CategoryCard: View {
     @ObservedObject var model: CleanupModel
     let result: CategoryResult
+    @State private var hovering = false
 
     private var cat: Category { result.category }
     private var expanded: Bool { model.expanded.contains(cat) }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                GlyphTile(name: cat.glyph, size: 38, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
+            HStack(spacing: Theme.Space.l) {
+                CheckBox(state: model.state(of: result), enabled: model.canSelect(result)) { model.toggle(result) }
+                GlyphTile(name: cat.glyph, size: 40, fallbackSymbol: cat.symbol, fallbackColor: cat.color)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(cat.title).font(.headline)
+                        Text(cat.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                         badge
                     }
-                    Text(cat.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(cat.detail).font(.callout).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer()
-                Text(formatBytes(result.size)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Button { withAnimation { model.toggleExpanded(cat) } } label: {
-                    Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0))
-                        .foregroundStyle(.secondary).frame(width: 18)
-                }
-                .buttonStyle(.plain).help("Ver arquivos")
-                CheckBox(state: model.state(of: result), enabled: model.canSelect(result)) { model.toggle(result) }
+                Text(formatBytes(result.size)).font(.plate(17)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 14)
             }
-            .padding(12)
+            .padding(.vertical, Theme.Space.m).padding(.horizontal, Theme.Space.xs)
+            .background(hovering ? Theme.surface : .clear)
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { model.toggleExpanded(cat) } }
+            .onHover { hovering = $0 }
+            .help("Ver arquivos")
 
             if expanded {
-                Divider().padding(.horizontal, 12)
                 ScrollView {
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: Theme.Space.xs) {
                         ForEach(result.items) { item in ItemRow(model: model, category: cat, item: item) }
                     }
-                    .padding(12)
+                    .padding(.vertical, Theme.Space.s).padding(.leading, 58).padding(.trailing, Theme.Space.s)
                 }
                 .frame(maxHeight: 240)
+                .background(Theme.surface.opacity(0.6))
             }
         }
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(alignment: .bottom) { Rule() }
     }
 
     @ViewBuilder private var badge: some View {
         switch cat.badge {
-        case .review:
-            tag("Revisar", .orange)
-        case .caution:
-            tag("Cuidado", .red)
-        case nil:
-            EmptyView()
+        case .review: RiskTag(text: "Revisar", color: Theme.amber)
+        case .caution: RiskTag(text: "Cuidado", color: Theme.red)
+        case nil: EmptyView()
         }
-    }
-
-    private func tag(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.caption2.weight(.medium))
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(color.opacity(0.18), in: Capsule())
-            .foregroundStyle(color)
     }
 }
 
@@ -336,7 +352,7 @@ struct ItemRow: View {
             CheckBox(state: model.selectedPaths.contains(item.path) ? .on : .off, enabled: selectable) {
                 model.toggle(item)
             }
-            if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).help("Exige administrador") }
+            if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.muted).help("Exige administrador") }
             Text((item.path as NSString).abbreviatingWithTildeInPath)
                 .lineLimit(1).truncationMode(.middle)
                 .help(item.note.map { "\($0)\n\(item.path)" } ?? item.path)
@@ -347,7 +363,7 @@ struct ItemRow: View {
             } label: { Image(systemName: "magnifyingglass") }
             .buttonStyle(.plain).help("Mostrar no Finder")
         }
-        .font(.caption).foregroundStyle(.secondary)
+        .font(.caption).foregroundStyle(Theme.muted)
     }
 }
 
@@ -360,17 +376,17 @@ struct DoneView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(summary.failed.isEmpty ? .green : .orange)
-            Text("\(formatBytes(summary.freed)) liberados").font(.system(size: 30, weight: .semibold, design: .rounded))
-            Text("Agora você tem \(formatBytes(model.diskFree)) livres.").foregroundStyle(.secondary)
+            Image(systemName: summary.failed.isEmpty ? "checkmark.circle" : "exclamationmark.circle")
+                .font(.system(size: 48, weight: .light))
+                .foregroundStyle(summary.failed.isEmpty ? Theme.accent : Theme.amber)
+            Text("\(formatBytes(summary.freed)) liberados").font(.plate(40)).foregroundStyle(Theme.ink)
+            Text("Agora você tem \(formatBytes(model.diskFree)) livres.").foregroundStyle(Theme.muted)
 
             if summary.skippedRoot > 0 {
                 Text(summary.adminCancelled
                      ? "A autorização foi cancelada: \(summary.skippedRoot) itens de administrador não foram removidos."
                      : "\(summary.skippedRoot) itens exigem permissão de administrador e foram ignorados.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
             if !summary.failed.isEmpty {
                 DisclosureGroup(isExpanded: $showFailures) {
@@ -380,7 +396,7 @@ struct DoneView: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text((f.path as NSString).abbreviatingWithTildeInPath)
                                         .lineLimit(1).truncationMode(.middle)
-                                    Text(f.error ?? "Erro desconhecido").foregroundStyle(.secondary)
+                                    Text(f.error ?? "Erro desconhecido").foregroundStyle(Theme.muted)
                                 }
                                 .font(.caption)
                             }
@@ -389,13 +405,13 @@ struct DoneView: View {
                     }
                     .frame(maxHeight: 130)
                 } label: {
-                    Text("\(summary.failed.count) itens não puderam ser removidos").foregroundStyle(.orange)
+                    Text("\(summary.failed.count) itens não puderam ser removidos").foregroundStyle(Theme.amber)
                 }
                 .frame(maxWidth: 440)
             }
 
             Button("Concluir") { model.reset() }
-                .buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 12)
+                .buttonStyle(.primary).padding(.top, 12)
                 .keyboardShortcut(.defaultAction)
         }
         .padding()
@@ -407,11 +423,11 @@ struct FailedView: View {
     let message: String
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 48)).foregroundStyle(.orange)
-            Text("Algo deu errado").font(.title3.weight(.semibold))
-            Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.amber)
+            Text("Algo deu errado").font(.heading(24)).foregroundStyle(Theme.ink)
+            Text(message).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
-            Button("Voltar") { model.reset() }.controlSize(.large)
+            Button("Voltar") { model.reset() }.buttonStyle(.quiet)
         }
         .padding()
     }

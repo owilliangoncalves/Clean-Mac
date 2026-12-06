@@ -53,19 +53,18 @@ struct FullDiskBanner: View {
     @ObservedObject var access: AccessModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "lock.shield").font(.title2).foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Falta o Acesso Total ao Disco").font(.headline)
-                Text("Sem ele, a Lixeira, o Mail e outros dados protegidos não aparecem na análise. Ative o CleanMac em Ajustes do Sistema e abra o app de novo.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
+        HStack(spacing: 10) {
+            Image(systemName: "lock.shield").foregroundStyle(Theme.amber)
+            Text("Acesso Total ao Disco desligado: a análise não vê a Lixeira nem o Mail.")
+                .font(.callout).foregroundStyle(Theme.ink).lineLimit(1)
+                .help("Ative o CleanMac em Ajustes do Sistema, em Privacidade e Segurança, e abra o app de novo.")
             Spacer(minLength: 12)
-            Button("Abrir Ajustes") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
-                .buttonStyle(.borderedProminent)
-            Button("Agora não") { access.dismissed = true }
+            Button("Ativar") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }.buttonStyle(.quiet)
+            Button { access.dismissed = true } label: { Image(systemName: "xmark").font(.caption) }
+                .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Dispensar")
         }
-        .padding(12)
-        .background(.orange.opacity(0.12))
+        .padding(.horizontal, Theme.Space.l).padding(.vertical, Theme.Space.s)
+        .background(Theme.amber.opacity(0.10))
+        .overlay(alignment: .bottom) { Rule() }
     }
 }

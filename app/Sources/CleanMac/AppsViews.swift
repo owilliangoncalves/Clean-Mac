@@ -18,7 +18,7 @@ struct AppsSectionView: View {
                 ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().frame(width: 220).padding(12)
-            Divider()
+            Rule()
             switch tab {
             case .installed:
                 InstalledAppsView(model: apps)
@@ -30,8 +30,8 @@ struct AppsSectionView: View {
         }
         .overlay {
             if dropTargeted {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
-                    .background(Color.accentColor.opacity(0.08)).padding(8).allowsHitTesting(false)
+                RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                    .background(Theme.accent.opacity(0.08)).padding(8).allowsHitTesting(false)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -68,10 +68,10 @@ struct InstalledAppsView: View {
                 }
                 .labelsHidden().frame(width: 100).disabled(!model.unusedOnly)
                 Spacer()
-                Text(summary).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Text(summary).font(.callout).foregroundStyle(Theme.muted).monospacedDigit()
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            Divider()
+            Rule()
 
             if model.loading && model.apps.isEmpty {
                 BusyView(title: "Lendo seus aplicativos…", subtitle: "Isso leva alguns segundos.")
@@ -84,7 +84,7 @@ struct InstalledAppsView: View {
                 List(model.visible) { app in
                     AppRow(app: app, unusedDays: model.unusedDays) { model.uninstall(path: app.path) }
                 }
-                .listStyle(.inset)
+                .listStyle(.inset).scrollContentBackground(.hidden).background(Theme.ground)
             }
         }
         .searchable(text: $model.search, prompt: "Buscar apps")
@@ -96,6 +96,7 @@ struct AppRow: View {
     let app: AppInfo
     let unusedDays: Int
     let uninstall: () -> Void
+    @State private var hovering = false
 
     private var usage: String {
         guard let date = app.lastUsedDate else { return "Uso desconhecido" }
@@ -106,18 +107,22 @@ struct AppRow: View {
         HStack(spacing: 12) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.name).font(.headline)
+                Text(app.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                 HStack(spacing: 6) {
                     if let v = app.version, !v.isEmpty { Text("v\(v)") }
-                    Text(usage).foregroundStyle(app.isUnused(days: unusedDays) ? Color.orange : Color.secondary)
+                    Text(usage).foregroundStyle(app.isUnused(days: unusedDays) ? Theme.amber : Theme.muted)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer()
-            Text(formatBytes(app.size)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Button("Desinstalar…", action: uninstall).buttonStyle(.bordered)
+            if hovering { Button("Desinstalar…", action: uninstall).buttonStyle(.quiet) }
+            Text(formatBytes(app.size)).font(.plate(15)).foregroundStyle(Theme.ink)
+                .frame(minWidth: 84, alignment: .trailing)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .overlay(alignment: .bottom) { Rule() }
         .contextMenu {
             Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)]) }
             Button("Desinstalar…", action: uninstall)
@@ -144,11 +149,11 @@ struct UninstallSheet: View {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: model.target.id)).resizable().frame(width: 44, height: 44)
                 VStack(alignment: .leading) {
                     Text("Desinstalar \(model.target.name)").font(.title3.weight(.semibold))
-                    Text("O app e os arquivos relacionados abaixo.").font(.callout).foregroundStyle(.secondary)
+                    Text("O app e os arquivos relacionados abaixo.").font(.callout).foregroundStyle(Theme.muted)
                 }
             }
             .padding(20)
-            Divider()
+            Rule()
             content
         }
         .frame(width: 560, height: 480)
@@ -165,8 +170,8 @@ struct UninstallSheet: View {
                 .frame(maxHeight: .infinity)
         case .failed(let message):
             VStack(spacing: 14) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
-                Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 24)
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.amber)
+                Text(message).multilineTextAlignment(.center).foregroundStyle(Theme.muted).padding(.horizontal, 24)
                 Button("Fechar") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -184,23 +189,23 @@ struct UninstallSheet: View {
                     if let app = model.appItem { row(app, locked: true) }
                     ForEach(model.related) { row($0, locked: false) }
                     if model.related.isEmpty {
-                        Text("Nenhum arquivo relacionado encontrado.").font(.callout).foregroundStyle(.secondary).padding(.top, 8)
+                        Text("Nenhum arquivo relacionado encontrado.").font(.callout).foregroundStyle(Theme.muted).padding(.top, 8)
                     }
                 }
                 .padding(16)
             }
-            Divider()
+            Rule()
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Encerrar o app antes de remover", isOn: $model.quit).toggleStyle(.checkbox)
                 Toggle("Excluir permanentemente (sem Lixeira)", isOn: $model.permanent).toggleStyle(.checkbox)
-                    .foregroundStyle(model.permanent ? .red : .primary)
+                    .foregroundStyle(model.permanent ? Theme.red : Theme.ink)
                 HStack {
                     Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
                     Spacer()
                     Button("Desinstalar · \(formatBytes(model.selectedSize))") {
                         if model.permanent { confirmingPermanent = true } else { run() }
                     }
-                    .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                    .buttonStyle(.primary).tint(Theme.red)
                     .keyboardShortcut(.defaultAction)
                 }
             }
@@ -226,11 +231,11 @@ struct UninstallSheet: View {
                     model.toggle(item)
                 }
             }
-            if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).help("Exige administrador") }
+            if item.needsRoot { Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.muted).help("Exige administrador") }
             Text((item.path as NSString).abbreviatingWithTildeInPath)
                 .lineLimit(1).truncationMode(.middle).help(item.path)
             Spacer()
-            Text(formatBytes(item.size)).monospacedDigit().foregroundStyle(.secondary)
+            Text(formatBytes(item.size)).monospacedDigit().foregroundStyle(Theme.muted)
         }
         .font(.callout)
     }
@@ -238,11 +243,11 @@ struct UninstallSheet: View {
     private func doneView(_ summary: CleanSummary) -> some View {
         VStack(spacing: 12) {
             Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 52)).foregroundStyle(summary.failed.isEmpty ? .green : .orange)
-            Text("\(formatBytes(summary.freed)) liberados").font(.title2.weight(.semibold))
+                .font(.system(size: 52)).foregroundStyle(summary.failed.isEmpty ? Theme.accent : Theme.amber)
+            Text("\(formatBytes(summary.freed)) liberados").font(.plate(32)).foregroundStyle(Theme.ink)
             if summary.skippedRoot > 0 {
                 Text("\(summary.skippedRoot) itens exigem administrador e foram ignorados.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.muted)
             }
             if !summary.failed.isEmpty {
                 ScrollView {
@@ -250,7 +255,7 @@ struct UninstallSheet: View {
                         ForEach(summary.failed) { f in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text((f.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
-                                Text(f.error ?? "Erro desconhecido").foregroundStyle(.secondary)
+                                Text(f.error ?? "Erro desconhecido").foregroundStyle(Theme.muted)
                             }
                             .font(.caption)
                         }
@@ -260,7 +265,7 @@ struct UninstallSheet: View {
                 .frame(maxHeight: 110).padding(.horizontal, 24)
             }
             Button("Concluir") { onFinished(); dismiss() }
-                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                .buttonStyle(.primary).keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -53,6 +53,32 @@ enum AppSection: String, CaseIterable, Identifiable {
     }
 }
 
+/// Uma linha da barra lateral. A seleção usa o verdigris do app, não o azul do sistema.
+struct SidebarRow: View {
+    let section: AppSection
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                GlyphTile(name: section.glyph, size: 28, fallbackSymbol: section.symbol)
+                Text(section.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(selected ? Theme.accent.opacity(0.22) : hovering ? Theme.ink.opacity(0.06) : .clear,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 struct ContentView: View {
     @StateObject private var store: OptionsStore
     @StateObject private var cleanup: CleanupModel
@@ -75,21 +101,25 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(AppSection.allCases, selection: $section) { s in
-                Label {
-                    Text(s.title)
-                } icon: {
-                    GlyphTile(name: s.glyph, size: 22, fallbackSymbol: s.symbol)
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, s in
+                        SidebarRow(section: s, selected: section == s) { section = s }
+                            .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                    }
                 }
-                .tag(s)
+                .padding(.horizontal, Theme.Space.s).padding(.bottom, Theme.Space.s).padding(.top, 48)
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
+            .ignoresSafeArea(.container, edges: .top)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
             VStack(spacing: 0) {
                 if access.showBanner { FullDiskBanner(access: access) }
                 detail
             }
+            .background(Theme.ground)
         }
+        .tint(Theme.accent)
         .frame(minWidth: 820, minHeight: 540)
     }
 
@@ -143,7 +173,7 @@ struct CleanupFlowView<Options: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .background(Theme.ground)
         .animation(.easeInOut(duration: 0.25), value: model.phase.key)
     }
 }

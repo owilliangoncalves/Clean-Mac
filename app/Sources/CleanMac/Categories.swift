@@ -51,9 +51,9 @@ enum Category: String, CaseIterable, Identifiable {
         case .large: return "Arquivos enormes que você não abre há meses."
         case .backups: return "O backup mais recente de cada aparelho é preservado."
         case .languages: return "Altera apps assinados; eles podem precisar ser reinstalados."
-        case .binaries: return "Apps com código Intel e Apple Silicon. Remove só a parte Intel; o app continua assinado. Os que não dá para reduzir ficam só listados."
+        case .binaries: return "Remove a parte Intel dos apps, que continuam assinados."
         case .leftovers: return "Caches, preferências e dados de apps que não estão mais instalados."
-        case .debris: return "Caches de apps (Slack, Discord, VS Code), do compilador e da GPU. Só com os apps fechados; tudo se refaz sozinho. A mídia do Telegram aparece para você escolher."
+        case .debris: return "Caches de apps, compilador e GPU, só com apps fechados."
         }
     }
 

@@ -22,6 +22,17 @@ final class ProtectionModel: ObservableObject {
         }
     }
 
+    /// O motor escreve os avisos em inglês (a linha de comando os usa assim); o app mostra em português.
+    nonisolated static func portuguese(_ note: String) -> String {
+        if note.hasPrefix("This is a heuristic check") {
+            return "Esta é uma verificação heurística, não um antivírus. Procura nomes de adware conhecidos, itens de login suspeitos e arquivos quebrados de extensões de navegador. Não usa assinaturas Moonlock/YARA."
+        }
+        if note.hasPrefix("No heuristic findings") {
+            return "Nenhum achado. Isso não prova que o Mac está livre de malware."
+        }
+        return note
+    }
+
     func count(_ severity: String) -> Int { findings.filter { $0.severity == severity }.count }
 
     func scan() async {
@@ -29,7 +40,7 @@ final class ProtectionModel: ObservableObject {
         do {
             let out = try await CMM.protect(deep: deep)
             findings = Self.sorted(out.findings)
-            warnings = out.warnings
+            warnings = out.warnings.map(Self.portuguese)
             checkedAt = Date()
             phase = .done
         } catch {
