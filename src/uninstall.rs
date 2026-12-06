@@ -198,6 +198,68 @@ fn add_matching(out: &mut Vec<PathBuf>, dir: &Path, needles: &[&str], min_needle
     }
 }
 
+/// True when `name` is `bundle` or one of its helpers, ignoring a file extension,
+/// a `TEAMID.` prefix (group containers, application scripts) and `group.`.
+fn in_bundle_family(name: &str, bundle: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    if rest.len() > 11
+        && rest.as_bytes()[10] == b'.'
+        && rest[..10].bytes().all(|b| b.is_ascii_alphanumeric())
+    {
+        rest = &rest[11..];
+    }
+    rest = rest.strip_prefix("group.").unwrap_or(rest);
+    let family = |candidate: &str| {
+        candidate == bundle
+            || candidate
+                .strip_prefix(bundle)
+                .is_some_and(|tail| tail.starts_with('.'))
+    };
+    family(rest)
+        || Path::new(rest)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(family)
+}
+
+/// Bundle ids of the other installed apps, so `com.example.App` never claims
+/// the files of `com.example.App.Pro`.
+fn other_bundle_ids(own: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    for dir in app_dirs() {
+        for path in fsx::read_dir_paths(&dir) {
+            let apps = if path.extension().is_some_and(|e| e == "app") {
+                vec![path]
+            } else if path.is_dir() {
+                fsx::read_dir_paths(&path)
+            } else {
+                Vec::new()
+            };
+            for app in apps {
+                if let Some(id) = read_app(&app).and_then(|m| m.bundle_id) {
+                    let id = id.to_ascii_lowercase();
+                    if id != own && id.starts_with(own) {
+                        ids.push(id);
+                    }
+                }
+            }
+        }
+    }
+    ids
+}
+
+fn add_bundle_family(out: &mut Vec<PathBuf>, dir: &Path, bundle: &str, others: &[String]) {
+    for path in fsx::read_dir_paths(dir) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if in_bundle_family(&name, bundle)
+            && !others.iter().any(|other| in_bundle_family(&name, other))
+        {
+            add_if_exists(out, path);
+        }
+    }
+}
+
 pub fn find_app_leftovers(meta: &AppMeta) -> Vec<Item> {
     let home = fsx::home();
     let name = meta.name.to_ascii_lowercase();
@@ -216,31 +278,25 @@ pub fn find_app_leftovers(meta: &AppMeta) -> Vec<Item> {
 
     let mut paths = Vec::new();
 
-    // User-level locations.
+    // User-level locations. A bundle id also owns its helpers and extensions
+    // (`<id>.Helper`, `<id>.Extension`), so match the whole family.
+    let others = other_bundle_ids(&bundle);
     if !bundle.is_empty() {
-        add_if_exists(
-            &mut paths,
-            home.join("Library/Application Support").join(&bundle),
-        );
-        add_if_exists(&mut paths, home.join("Library/Caches").join(&bundle));
-        add_if_exists(
-            &mut paths,
-            home.join("Library/Preferences")
-                .join(format!("{bundle}.plist")),
-        );
-        add_if_exists(
-            &mut paths,
-            home.join("Library/Saved Application State")
-                .join(format!("{bundle}.savedState")),
-        );
-        add_if_exists(
-            &mut paths,
-            home.join("Library/Cookies")
-                .join(format!("{bundle}.binarycookies")),
-        );
-        add_if_exists(&mut paths, home.join("Library/Containers").join(&bundle));
-        add_if_exists(&mut paths, home.join("Library/HTTPStorages").join(&bundle));
-        add_if_exists(&mut paths, home.join("Library/WebKit").join(&bundle));
+        for dir in [
+            "Library/Application Support",
+            "Library/Caches",
+            "Library/Preferences",
+            "Library/Preferences/ByHost",
+            "Library/Saved Application State",
+            "Library/Cookies",
+            "Library/Containers",
+            "Library/Group Containers",
+            "Library/Application Scripts",
+            "Library/HTTPStorages",
+            "Library/WebKit",
+        ] {
+            add_bundle_family(&mut paths, &home.join(dir), &bundle, &others);
+        }
     }
     if name.len() >= 4 {
         add_if_exists(
@@ -268,6 +324,12 @@ pub fn find_app_leftovers(meta: &AppMeta) -> Vec<Item> {
         &needles,
         4,
     );
+    add_matching(
+        &mut paths,
+        &home.join("Library/Caches/SentryCrash"),
+        &needles,
+        4,
+    );
     add_matching(&mut paths, &home.join("Library/LaunchAgents"), &needles, 4);
     add_matching(
         &mut paths,
@@ -284,11 +346,13 @@ pub fn find_app_leftovers(meta: &AppMeta) -> Vec<Item> {
 
     // System-level locations (may need sudo).
     if !bundle.is_empty() {
-        add_if_exists(&mut paths, PathBuf::from("/Library/Caches").join(&bundle));
-        add_if_exists(
-            &mut paths,
-            PathBuf::from("/Library/Preferences").join(format!("{bundle}.plist")),
-        );
+        for dir in [
+            "/Library/Caches",
+            "/Library/Preferences",
+            "/Library/Application Support",
+        ] {
+            add_bundle_family(&mut paths, Path::new(dir), &bundle, &others);
+        }
     }
     if name.len() >= 4 {
         add_if_exists(
@@ -524,4 +588,29 @@ pub fn quit_app(meta: &AppMeta) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundle_family_covers_helpers_and_team_prefixed_dirs() {
+        let id = "com.example.app5";
+        for name in [
+            "com.example.App5",
+            "com.example.App5.Helper",
+            "com.example.App5.plist",
+            "com.example.App5.Helper.binarycookies",
+            "com.example.App5.Extension",
+            "TEAM123456.com.example.App5",
+            "TEAM123456.com.example.App5.CLI",
+            "group.com.example.App5",
+        ] {
+            assert!(in_bundle_family(name, id), "{name}");
+        }
+        for name in ["com.example.App4", "com.example.App55", "com.example"] {
+            assert!(!in_bundle_family(name, id), "{name}");
+        }
+    }
 }

@@ -29,6 +29,14 @@ All notable changes to this project are documented here. The format follows
   never pre-selected, only while Telegram is closed, and only when the engine can read the group container
   (Full Disk Access). Media of secret chats is not recoverable from the cloud.
 
+### Fixed
+
+- **Uninstalling an app now finds its helpers and extensions.** The leftover search only matched the exact bundle
+  id, so `<id>.Helper`, `<id>.Extension` and similar were left behind. It now matches the whole bundle
+  family (`<id>`, `<id>.*`, `TEAMID.<id>`, `group.<id>`) and also looks in `Application Scripts`, `Group Containers`,
+  `HTTPStorages` and `Caches/SentryCrash`. Folders that belong to another installed app (`com.example.App` vs `com.example.App.Pro`)
+  are skipped.
+
 ## [0.1.0] - 2026-12-05
 
 First public release.
