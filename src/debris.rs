@@ -547,32 +547,32 @@ mod tests {
     #[test]
     fn web_caches_of_an_idle_electron_app_are_found() {
         let h = Home::new();
-        h.file("Slack/Preferences", 10);
-        h.file("Slack/Local Storage/leveldb/a", 100);
-        h.file("Slack/Cache/data", BIG);
-        h.file("Slack/Code Cache/js/data", BIG);
-        h.file("Slack/GPUCache/data", BIG);
-        h.age("Slack");
+        h.file("AppOne/Preferences", 10);
+        h.file("AppOne/Local Storage/leveldb/a", 100);
+        h.file("AppOne/Cache/data", BIG);
+        h.file("AppOne/Code Cache/js/data", BIG);
+        h.file("AppOne/GPUCache/data", BIG);
+        h.age("AppOne");
         assert_eq!(
             h.names(),
-            vec!["Slack/Cache", "Slack/Code Cache", "Slack/GPUCache"]
+            vec!["AppOne/Cache", "AppOne/Code Cache", "AppOne/GPUCache"]
         );
         let items = scan_debris_with(&h.0, None, &Running::default());
         assert!(items.iter().all(|i| i.risk == Risk::Safe && !i.needs_root));
-        assert!(items[0].note.starts_with("Slack:"), "{}", items[0].note);
+        assert!(items[0].note.starts_with("AppOne:"), "{}", items[0].note);
     }
 
     #[test]
     fn the_user_data_next_to_a_cache_is_never_listed() {
         let h = Home::new();
-        h.file("Slack/Preferences", 10);
-        h.file("Slack/Local Storage/leveldb/a", BIG);
-        h.file("Slack/IndexedDB/db/a", BIG);
-        h.file("Slack/Cookies", BIG);
-        h.file("Slack/Service Worker/CacheStorage/offline", BIG); // may hold offline data
-        h.file("Slack/Cache/data", BIG);
-        h.age("Slack");
-        assert_eq!(h.names(), vec!["Slack/Cache"]);
+        h.file("AppOne/Preferences", 10);
+        h.file("AppOne/Local Storage/leveldb/a", BIG);
+        h.file("AppOne/IndexedDB/db/a", BIG);
+        h.file("AppOne/Cookies", BIG);
+        h.file("AppOne/Service Worker/CacheStorage/offline", BIG); // may hold offline data
+        h.file("AppOne/Cache/data", BIG);
+        h.age("AppOne");
+        assert_eq!(h.names(), vec!["AppOne/Cache"]);
     }
 
     #[test]
@@ -586,32 +586,32 @@ mod tests {
     #[test]
     fn an_app_that_is_running_is_skipped() {
         let h = Home::new();
-        h.file("Discord/Preferences", 10);
-        h.file("Discord/Cache/data", BIG);
-        let lock = h.app("Discord/SingletonLock");
+        h.file("AppTwo/Preferences", 10);
+        h.file("AppTwo/Cache/data", BIG);
+        let lock = h.app("AppTwo/SingletonLock");
         std::os::unix::fs::symlink(format!("host-{}", std::process::id()), &lock).unwrap();
-        h.age("Discord/Cache");
+        h.age("AppTwo/Cache");
         assert!(h.names().is_empty());
     }
 
     #[test]
     fn a_stale_lock_from_a_crashed_app_does_not_block_cleaning() {
         let h = Home::new();
-        h.file("Discord/Preferences", 10);
-        h.file("Discord/Cache/data", BIG);
-        std::os::unix::fs::symlink("host-2147483000", h.app("Discord/SingletonLock")).unwrap();
-        h.age("Discord/Cache");
-        assert_eq!(h.names(), vec!["Discord/Cache"]);
+        h.file("AppTwo/Preferences", 10);
+        h.file("AppTwo/Cache/data", BIG);
+        std::os::unix::fs::symlink("host-2147483000", h.app("AppTwo/SingletonLock")).unwrap();
+        h.age("AppTwo/Cache");
+        assert_eq!(h.names(), vec!["AppTwo/Cache"]);
     }
 
     #[test]
     fn a_lock_at_the_root_of_a_browser_covers_its_profiles() {
         let h = Home::new();
-        h.file("Google/Chrome/Default/Preferences", 10);
-        h.file("Google/Chrome/Default/GPUCache/data", BIG);
-        h.age("Google");
-        assert_eq!(h.names(), vec!["Google/Chrome/Default/GPUCache"]);
-        let lock = h.app("Google/Chrome/SingletonLock");
+        h.file("Vendor/Browser/Default/Preferences", 10);
+        h.file("Vendor/Browser/Default/GPUCache/data", BIG);
+        h.age("Vendor");
+        assert_eq!(h.names(), vec!["Vendor/Browser/Default/GPUCache"]);
+        let lock = h.app("Vendor/Browser/SingletonLock");
         std::os::unix::fs::symlink(format!("host-{}", std::process::id()), &lock).unwrap();
         assert!(h.names().is_empty());
     }
@@ -619,8 +619,8 @@ mod tests {
     #[test]
     fn a_cache_that_changed_a_moment_ago_is_skipped() {
         let h = Home::new();
-        h.file("Notion/Preferences", 10);
-        h.file("Notion/Cache/data", BIG); // fresh: never aged
+        h.file("AppThree/Preferences", 10);
+        h.file("AppThree/Cache/data", BIG); // fresh: never aged
         assert!(h.names().is_empty());
     }
 
@@ -642,11 +642,11 @@ mod tests {
     #[test]
     fn symlinked_caches_are_not_followed() {
         let h = Home::new();
-        h.file("Slack/Preferences", 10);
+        h.file("AppOne/Preferences", 10);
         h.file("elsewhere/data", BIG);
         std::os::unix::fs::symlink(
             h.0.join("Library/Application Support/elsewhere"),
-            h.app("Slack/Cache"),
+            h.app("AppOne/Cache"),
         )
         .unwrap();
         h.age("elsewhere");
@@ -656,60 +656,60 @@ mod tests {
     #[test]
     fn user_data_dirs_with_spaces_are_read_from_the_process_list() {
         let ps = "\
-/Applications/VSCodium.app/Contents/MacOS/VSCodium
-/Applications/VSCodium.app/Contents/Frameworks/VSCodium Helper.app/Contents/MacOS/VSCodium Helper --type=gpu-process --user-data-dir=/Users/x/Library/Application Support/VSCodium --gpu-preferences=UAAA
-/Applications/VSCodium.app/Contents/Frameworks/VSCodium Helper (Renderer).app/Contents/MacOS/VSCodium Helper (Renderer) --type=renderer --user-data-dir=/Users/x/Library/Application Support/VSCodium
+/Applications/SpacedApp.app/Contents/MacOS/SpacedApp
+/Applications/SpacedApp.app/Contents/Frameworks/SpacedApp Helper.app/Contents/MacOS/SpacedApp Helper --type=gpu-process --user-data-dir=/Users/x/Library/Application Support/SpacedApp --gpu-preferences=UAAA
+/Applications/SpacedApp.app/Contents/Frameworks/SpacedApp Helper (Renderer).app/Contents/MacOS/SpacedApp Helper (Renderer) --type=renderer --user-data-dir=/Users/x/Library/Application Support/SpacedApp
 /usr/sbin/cfprefsd agent
 ";
         let r = Running::from_ps(ps);
         assert_eq!(
             r.user_data_dirs,
             vec![PathBuf::from(
-                "/Users/x/Library/Application Support/VSCodium"
+                "/Users/x/Library/Application Support/SpacedApp"
             )]
         );
-        assert!(r.app_names.contains("vscodium"));
-        assert!(r.app_names.contains("vscodium helper (renderer)"));
+        assert!(r.app_names.contains("spacedapp"));
+        assert!(r.app_names.contains("spacedapp helper (renderer)"));
     }
 
     #[test]
     fn an_app_found_by_its_profile_folder_is_skipped_as_a_whole() {
-        // The case that slipped past the lock file check: VSCodium uses `code.lock`, not SingletonLock.
+        // The case that slipped past the lock file check: SpacedApp uses `code.lock`, not SingletonLock.
         let h = Home::new();
-        h.file("VSCodium/Preferences", 10);
-        h.file("VSCodium/CachedData/a/data", BIG);
-        h.file("VSCodium/Cache/data", BIG);
-        h.file("Slack/Preferences", 10);
-        h.file("Slack/Cache/data", BIG);
-        h.age("VSCodium");
-        h.age("Slack");
+        h.file("SpacedApp/Preferences", 10);
+        h.file("SpacedApp/CachedData/a/data", BIG);
+        h.file("SpacedApp/Cache/data", BIG);
+        h.file("AppOne/Preferences", 10);
+        h.file("AppOne/Cache/data", BIG);
+        h.age("SpacedApp");
+        h.age("AppOne");
         let ps = format!(
-            "/Applications/VSCodium.app/Contents/MacOS/VSCodium Helper --user-data-dir={}/VSCodium --type=gpu-process",
+            "/Applications/SpacedApp.app/Contents/MacOS/SpacedApp Helper --user-data-dir={}/SpacedApp --type=gpu-process",
             h.0.join("Library/Application Support").display()
         );
-        assert_eq!(h.names_with(&Running::from_ps(&ps)), vec!["Slack/Cache"]);
+        assert_eq!(h.names_with(&Running::from_ps(&ps)), vec!["AppOne/Cache"]);
     }
 
     #[test]
     fn an_app_found_only_by_its_bundle_name_is_skipped() {
         let h = Home::new();
-        h.file("Discord/Preferences", 10);
-        h.file("Discord/Cache/data", BIG);
-        h.age("Discord");
-        let ps = "/Applications/Discord.app/Contents/MacOS/Discord"; // no --user-data-dir anywhere
+        h.file("AppTwo/Preferences", 10);
+        h.file("AppTwo/Cache/data", BIG);
+        h.age("AppTwo");
+        let ps = "/Applications/AppTwo.app/Contents/MacOS/AppTwo"; // no --user-data-dir anywhere
         assert!(h.names_with(&Running::from_ps(ps)).is_empty());
-        assert_eq!(h.names_with(&Running::default()), vec!["Discord/Cache"]);
+        assert_eq!(h.names_with(&Running::default()), vec!["AppTwo/Cache"]);
     }
 
     #[test]
     fn a_profile_inside_the_apps_folder_covers_the_whole_app() {
         let h = Home::new();
-        h.file("Google/Chrome/Default/Preferences", 10);
-        h.file("Google/Chrome/Default/GPUCache/data", BIG);
-        h.file("Google/Chrome/ShaderCache/data", BIG);
-        h.age("Google");
+        h.file("Vendor/Browser/Default/Preferences", 10);
+        h.file("Vendor/Browser/Default/GPUCache/data", BIG);
+        h.file("Vendor/Browser/ShaderCache/data", BIG);
+        h.age("Vendor");
         let ps = format!(
-            "chrome --user-data-dir={}/Google/Chrome --type=renderer",
+            "browser --user-data-dir={}/Vendor/Browser --type=renderer",
             h.0.join("Library/Application Support").display()
         );
         assert!(h.names_with(&Running::from_ps(&ps)).is_empty());
