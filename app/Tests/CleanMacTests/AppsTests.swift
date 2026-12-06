@@ -9,15 +9,15 @@ final class AppsTests: XCTestCase {
 
     private func sample() throws -> [AppInfo] {
         try apps("""
-        [{"name":"Xcode","bundle_id":"com.apple.dt.Xcode","version":"27.2","executable":"Xcode","path":"/Applications/Xcode.app","size":4000,"last_used":"2026-12-04 10:00:00 +0000","system":false},
-         {"name":"Docker","bundle_id":"com.docker.docker","version":null,"executable":null,"path":"/Applications/Docker.app","size":2000,"last_used":"2025-01-10 08:00:00 +0000","system":false},
+        [{"name":"Zulu","bundle_id":"com.example.zulu","version":"27.2","executable":"Zulu","path":"/Applications/Zulu.app","size":4000,"last_used":"2026-12-04 10:00:00 +0000","system":false},
+         {"name":"Beta","bundle_id":"com.example.beta","version":null,"executable":null,"path":"/Applications/Beta.app","size":2000,"last_used":"2025-01-10 08:00:00 +0000","system":false},
          {"name":"Antigo","bundle_id":null,"version":"1.0","executable":"Antigo","path":"/Applications/Antigo.app","size":9000,"last_used":null,"system":false}]
         """)
     }
 
     func testDecodeAndDates() throws {
         let list = try sample()
-        XCTAssertEqual(list.map(\.name), ["Xcode", "Docker", "Antigo"])
+        XCTAssertEqual(list.map(\.name), ["Zulu", "Beta", "Antigo"])
         XCTAssertNil(list[1].version)
         XCTAssertNil(list[2].bundleId)
         XCTAssertNotNil(list[0].lastUsedDate)
@@ -33,22 +33,22 @@ final class AppsTests: XCTestCase {
 
     func testFilterSearchMatchesNameAndBundleId() throws {
         let list = try sample()
-        XCTAssertEqual(AppsModel.filter(list, search: "doc", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Docker"])
-        XCTAssertEqual(AppsModel.filter(list, search: "apple.dt", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Xcode"])
+        XCTAssertEqual(AppsModel.filter(list, search: "bet", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Beta"])
+        XCTAssertEqual(AppsModel.filter(list, search: "example.zulu", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Zulu"])
         XCTAssertTrue(AppsModel.filter(list, search: "zzz", unusedOnly: false, days: 180, sort: .name, now: now).isEmpty)
     }
 
     func testFilterUnusedOnly() throws {
         let out = AppsModel.filter(try sample(), search: "", unusedOnly: true, days: 180, sort: .size, now: now)
-        XCTAssertEqual(out.map(\.name), ["Antigo", "Docker"])
+        XCTAssertEqual(out.map(\.name), ["Antigo", "Beta"])
     }
 
     func testSorting() throws {
         let list = try sample()
-        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .size, now: now).map(\.name), ["Antigo", "Xcode", "Docker"])
-        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Antigo", "Docker", "Xcode"])
+        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .size, now: now).map(\.name), ["Antigo", "Zulu", "Beta"])
+        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .name, now: now).map(\.name), ["Antigo", "Beta", "Zulu"])
         // sem data primeiro, depois o mais antigo
-        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .lastUsed, now: now).map(\.name), ["Antigo", "Docker", "Xcode"])
+        XCTAssertEqual(AppsModel.filter(list, search: "", unusedOnly: false, days: 180, sort: .lastUsed, now: now).map(\.name), ["Antigo", "Beta", "Zulu"])
     }
 
     func testUninstallArgs() {
@@ -59,7 +59,7 @@ final class AppsTests: XCTestCase {
     }
 
     func testUninstallTargetName() {
-        XCTAssertEqual(UninstallTarget(id: "/Applications/Visual Studio Code.app").name, "Visual Studio Code")
+        XCTAssertEqual(UninstallTarget(id: "/Applications/Some App.app").name, "Some App")
     }
 
     private func item(_ path: String, group: String, root: Bool = false) throws -> ScanItem {

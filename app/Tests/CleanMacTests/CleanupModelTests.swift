@@ -63,13 +63,13 @@ final class CleanupModelTests: XCTestCase {
 
     func testDebrisReviewItemsAreListedButNotPreselected() throws {
         let debris = CategoryResult(category: .debris, items: [
-            try item("/d/cache", 10), try item("/d/telegram", 400, risk: "review"),
+            try item("/d/cache", 10), try item("/d/media", 400, risk: "review"),
         ])
         let m = model(Cat.cleanup, results: [debris])
         m.applyDefaultSelection()
-        XCTAssertEqual(m.selectedPaths, ["/d/cache"])      // a mídia do Telegram é escolha do usuário
+        XCTAssertEqual(m.selectedPaths, ["/d/cache"])      // a mídia baixada é escolha do usuário
         m.toggle(debris.items[1])
-        XCTAssertEqual(m.selectedPaths, ["/d/cache", "/d/telegram"])
+        XCTAssertEqual(m.selectedPaths, ["/d/cache", "/d/media"])
     }
 
     func testAdminItemsAreSelectableButNeverPreselected() throws {

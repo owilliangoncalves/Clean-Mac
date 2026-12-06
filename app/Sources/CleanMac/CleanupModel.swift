@@ -132,7 +132,7 @@ final class CleanupModel: ObservableObject {
     }
 
     func applyDefaultSelection() {
-        // Em detritos, o que é só "revisar" (mídia do Telegram) nunca vem marcado.
+        // Em detritos, o que é só "revisar" (mídia baixada por um app de mensagens) nunca vem marcado.
         selectedPaths = Set(results.filter { $0.category.selectedByDefault }
             .flatMap { result in
                 selectable(result).filter { !$0.needsRoot && !(result.category == .debris && $0.isReview) }
